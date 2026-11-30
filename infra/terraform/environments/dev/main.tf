@@ -22,6 +22,13 @@ module "dynamodb_table" {
   point_in_time_recovery      = false
 }
 
+module "auth" {
+  source = "../../modules/auth"
+
+  project     = var.project
+  environment = var.environment
+}
+
 module "api" {
   source = "../../modules/api"
 
@@ -31,6 +38,7 @@ module "api" {
   table_name = module.dynamodb_table.table_name
   table_arn  = module.dynamodb_table.table_arn
 
-  lambda_source_dir = "${path.module}/../../../../services/api/lambda"
-  demo_api_token    = var.demo_api_token
+  lambda_source_dir     = "${path.module}/../../../../services/api/lambda"
+  cognito_app_client_id = module.auth.user_pool_client_id
+  cognito_issuer        = module.auth.issuer
 }

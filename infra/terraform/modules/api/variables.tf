@@ -23,8 +23,12 @@ variable "lambda_source_dir" {
   type        = string
 }
 
-variable "demo_api_token" {
-  description = "Static bearer token the demo client authenticates with. Not a production credential."
+variable "cognito_app_client_id" {
+  description = "Cognito User Pool app client ID — the JWT authorizer's expected audience (see modules/auth)."
   type        = string
-  sensitive   = true
+}
+
+variable "cognito_issuer" {
+  description = "Cognito User Pool JWT issuer URL (see modules/auth's issuer output)."
+  type        = string
 }

@@ -4,14 +4,25 @@ const { DynamoDBClient, PutItemCommand } = require('@aws-sdk/client-dynamodb');
 const { marshall } = require('@aws-sdk/util-dynamodb');
 const crypto = require('crypto');
 
-// Demo API: a static bearer token stands in for real device auth
-// (App Attest + Cognito), so the client can demonstrate a real network
-// round trip without an enrolled physical device.
-const DEMO_TOKEN = process.env.DEMO_API_TOKEN;
+// Auth is now Cognito's job — API Gateway's JWT authorizer rejects
+// unauthenticated requests before this Lambda ever runs (see
+// infra/terraform/modules/auth and modules/api's aws_apigatewayv2_authorizer).
+// venueId comes from the authenticated caller's own custom:venueId claim,
+// never from the request body — that's what makes per-venue writes safe
+// by construction rather than by a check that could be forgotten.
+//
+// orgId/deviceId aren't part of Cognito's identity model and stay as
+// placeholders — device registration is separate, already-tracked future
+// work.
 const TABLE_NAME = process.env.TABLE_NAME;
 const ORG_ID = 'org_demo';
-const VENUE_ID = 'v_demo';
 const DEVICE_ID = 'dev_demo';
+const FALLBACK_VENUE_ID = 'v_demo';
+
+function venueIdFromEvent(event) {
+  const claims = event.requestContext?.authorizer?.jwt?.claims ?? {};
+  return claims['custom:venueId'] || FALLBACK_VENUE_ID;
+}
 
 const ddb = new DynamoDBClient({});
 
@@ -46,15 +57,6 @@ const errorResponse = (statusCode, code, message, requestId, retryable = false) 
     error: { code, message, retryable, requestId },
   });
 
-function requireAuth(event, requestId) {
-  const header = event.headers?.authorization ?? event.headers?.Authorization ?? '';
-  const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : null;
-  if (!DEMO_TOKEN || token !== DEMO_TOKEN) {
-    return errorResponse(401, 'attestation_invalid', 'Missing or invalid demo bearer token.', requestId);
-  }
-  return null;
-}
-
 async function handleClaimShift(event, requestId) {
   let payload;
   try {
@@ -68,6 +70,7 @@ async function handleClaimShift(event, requestId) {
     return errorResponse(401, 'shift_pin_invalid', 'PIN not recognized.', requestId);
   }
 
+  const venueId = venueIdFromEvent(event);
   const shiftId = `sft_${crypto.randomUUID().slice(0, 8)}`;
   const startedAt = new Date().toISOString();
 
@@ -75,11 +78,11 @@ async function handleClaimShift(event, requestId) {
     new PutItemCommand({
       TableName: TABLE_NAME,
       Item: marshall({
-        PK: `VENUE#${VENUE_ID}`,
+        PK: `VENUE#${venueId}`,
         SK: `SHIFT#${startedAt}#${shiftId}`,
         type: 'Shift',
         orgId: ORG_ID,
-        venueId: VENUE_ID,
+        venueId,
         deviceId: DEVICE_ID,
         staffId: staff.staffId,
         startedAt,
@@ -96,23 +99,23 @@ async function handleClaimShift(event, requestId) {
     shiftId,
     staffId: staff.staffId,
     staffName: staff.name,
-    venueId: VENUE_ID,
+    venueId,
     startedAt,
   });
 }
 
-async function putEventIdempotent(evt, requestId) {
+async function putEventIdempotent(evt, venueId, requestId) {
   const occurredAt = evt.occurredAt ?? new Date().toISOString();
   const day = occurredAt.slice(0, 10);
   const receivedAt = new Date().toISOString();
   const clockSkewMs = Date.parse(receivedAt) - Date.parse(occurredAt);
 
   const item = {
-    PK: `VENUE#${VENUE_ID}#${day}`,
+    PK: `VENUE#${venueId}#${day}`,
     SK: `EVT#${evt.eventId}`,
     type: 'VerificationEvent',
     orgId: ORG_ID,
-    venueId: VENUE_ID,
+    venueId,
     deviceId: DEVICE_ID,
     shiftId: evt.shiftId,
     railResult: evt.railResult,
@@ -166,6 +169,7 @@ async function handleEvents(event, requestId) {
     return errorResponse(400, 'malformed_request', 'events[] is required.', requestId);
   }
 
+  const venueId = venueIdFromEvent(event);
   const results = [];
   for (const evt of events) {
     if (!evt.eventId || !evt.railResult) {
@@ -176,7 +180,7 @@ async function handleEvents(event, requestId) {
       });
       continue;
     }
-    results.push(await putEventIdempotent(evt, requestId));
+    results.push(await putEventIdempotent(evt, venueId, requestId));
   }
 
   return jsonResponse(200, { results });
@@ -198,9 +202,6 @@ exports.handler = async (event) => {
     if (method === 'GET' && path === '/v1/config') {
       return jsonResponse(200, CONFIG_RESPONSE);
     }
-
-    const authError = requireAuth(event, requestId);
-    if (authError) return authError;
 
     if (method === 'POST' && path === '/v1/shifts') {
       return await handleClaimShift(event, requestId);

@@ -1,9 +1,9 @@
 # Demo ingest API: GET /v1/config, POST /v1/shifts, POST /v1/events.
 #
-# Deliberately simplified (static bearer token instead of device/App
-# Attest auth and Cognito-backed dashboard auth, which need a real enrolled
-# device) — this module exists to give the Flutter client a real backend
-# to talk to.
+# GET /v1/config stays open (static, public-safe config). The other two
+# routes require a Cognito-issued JWT (see modules/auth) — API Gateway
+# validates the token before the Lambda ever runs, so an invalid/missing
+# token never reaches application code.
 
 data "archive_file" "lambda" {
   type        = "zip"
@@ -57,8 +57,7 @@ resource "aws_lambda_function" "api" {
 
   environment {
     variables = {
-      TABLE_NAME     = var.table_name
-      DEMO_API_TOKEN = var.demo_api_token
+      TABLE_NAME = var.table_name
     }
   }
 }
@@ -86,6 +85,20 @@ resource "aws_apigatewayv2_integration" "lambda" {
   payload_format_version = "2.0"
 }
 
+resource "aws_apigatewayv2_authorizer" "cognito" {
+  api_id           = aws_apigatewayv2_api.http.id
+  authorizer_type  = "JWT"
+  identity_sources = ["$request.header.Authorization"]
+  name             = "${var.project}-${var.environment}-cognito"
+
+  jwt_configuration {
+    audience = [var.cognito_app_client_id]
+    issuer   = var.cognito_issuer
+  }
+}
+
+# Stays open — static, public-safe config, no reason to require sign-in
+# just to fetch it.
 resource "aws_apigatewayv2_route" "get_config" {
   api_id    = aws_apigatewayv2_api.http.id
   route_key = "GET /v1/config"
@@ -93,15 +106,19 @@ resource "aws_apigatewayv2_route" "get_config" {
 }
 
 resource "aws_apigatewayv2_route" "post_shifts" {
-  api_id    = aws_apigatewayv2_api.http.id
-  route_key = "POST /v1/shifts"
-  target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+  api_id             = aws_apigatewayv2_api.http.id
+  route_key          = "POST /v1/shifts"
+  target             = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
 }
 
 resource "aws_apigatewayv2_route" "post_events" {
-  api_id    = aws_apigatewayv2_api.http.id
-  route_key = "POST /v1/events"
-  target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+  api_id             = aws_apigatewayv2_api.http.id
+  route_key          = "POST /v1/events"
+  target             = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
 }
 
 resource "aws_apigatewayv2_stage" "default" {
