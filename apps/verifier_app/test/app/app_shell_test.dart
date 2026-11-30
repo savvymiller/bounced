@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -5,11 +7,30 @@ import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:verifier_app/api/auth_session.dart';
 import 'package:verifier_app/api/tapid_api_client.dart';
+import 'package:verifier_app/api/token_store.dart';
 import 'package:verifier_app/app/app_shell.dart';
 import 'package:verifier_app/rails/mock_rail.dart';
 import 'package:verifier_app/rails/verification_rail.dart';
 import 'package:verifier_app/screens/dashboard/dashboard_screen.dart';
 import 'package:verifier_app/screens/door/door_screen.dart';
+
+/// A [SecureTokenStore] whose [read] hangs until the test resolves
+/// [pending] — lets a test observe the brief window where [AuthSession]
+/// is mid-[AuthSession.restore].
+class _PausableTokenStore implements SecureTokenStore {
+  _PausableTokenStore(this.pending);
+  final Future<StoredTokens?> pending;
+
+  @override
+  Future<StoredTokens?> read() => pending;
+
+  @override
+  Future<void> save({required String idToken, required String refreshToken}) =>
+      Future.value();
+
+  @override
+  Future<void> clear() => Future.value();
+}
 
 void main() {
   testWidgets('renders the door screen and makes the rail available via DI', (
@@ -62,6 +83,36 @@ void main() {
       expect(find.byType(DashboardScreen), findsOneWidget);
       expect(find.text('2 scans'), findsOneWidget);
       expect(find.text('approved: 2'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'while restoring a persisted session, the splash screen shows instead '
+    'of sign-in or the door screen',
+    (tester) async {
+      final pending = Completer<StoredTokens?>();
+      final authSession = AuthSession(
+        tokenStore: _PausableTokenStore(pending.future),
+      );
+      final restoreFuture = authSession.restore(
+        refreshIdToken: (_) async => 'unused',
+      );
+
+      await tester.pumpWidget(
+        AppShell(rail: MockRail(), authSession: authSession),
+      );
+      await tester.pump();
+
+      expect(authSession.isRestoring, isTrue);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Scan ID'), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+
+      pending.complete(null);
+      await restoreFuture;
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TextField), findsWidgets);
     },
   );
 }

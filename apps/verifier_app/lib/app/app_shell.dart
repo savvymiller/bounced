@@ -6,6 +6,7 @@ import '../api/auth_session.dart';
 import '../api/cognito_auth_client.dart';
 import '../api/tapid_api_client.dart';
 import '../rails/verification_rail.dart';
+import '../screens/splash_screen.dart';
 import '../theming/app_theme.dart';
 import 'app_router.dart';
 
@@ -19,6 +20,13 @@ import 'app_router.dart';
 /// exactly as it did before auth existed: scan-only, no backend reporting.
 /// [apiClient] is nullable independently of those — it also needs
 /// `API_BASE_URL` to be supplied.
+///
+/// While [AuthSession.isRestoring] is true, [SplashScreen] is shown
+/// *instead of* the router entirely, rather than as one of the router's
+/// own routes — go_router doesn't reliably rebuild a route's `builder`
+/// output for a `refreshListenable` tick that doesn't change the matched
+/// location (see `app_router.dart`'s doc comment), so gating pre-router
+/// with a plain [ListenableBuilder] is what actually works.
 class AppShell extends StatelessWidget {
   AppShell({
     super.key,
@@ -48,13 +56,24 @@ class AppShell extends StatelessWidget {
           ChangeNotifierProvider<AuthSession>.value(value: authSession!),
         Provider<CognitoAuthClient?>.value(value: authClient),
       ],
-      child: MaterialApp.router(
-        title: 'TapID',
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        themeMode: ThemeMode.system,
-        routerConfig: _router,
-      ),
+      child: authSession == null
+          ? _buildRouterApp()
+          : ListenableBuilder(
+              listenable: authSession!,
+              builder: (context, _) => authSession!.isRestoring
+                  ? const MaterialApp(home: SplashScreen())
+                  : _buildRouterApp(),
+            ),
+    );
+  }
+
+  Widget _buildRouterApp() {
+    return MaterialApp.router(
+      title: 'TapID',
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: ThemeMode.system,
+      routerConfig: _router,
     );
   }
 }

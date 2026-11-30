@@ -5,7 +5,6 @@ import '../api/auth_session.dart';
 import '../screens/auth/sign_in_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
 import '../screens/door/door_screen.dart';
-import '../screens/splash_screen.dart';
 
 /// [DoorScreen], plus [SignInScreen] when [authSession] is non-null.
 /// Using go_router from the start, even with few routes, so later screens
@@ -22,6 +21,14 @@ import '../screens/splash_screen.dart';
 /// [DoorScreen] behind being signed in, re-evaluated automatically on
 /// sign-in/sign-out via `refreshListenable` — the standard go_router
 /// auth-gating pattern.
+///
+/// Deliberately says nothing about [AuthSession.isRestoring] — this router
+/// is swapped in by `AppShell` only once restoring is done (see its doc
+/// comment). Encoding "same location, different builder output" here
+/// doesn't reliably rebuild: go_router only re-runs a route's `builder`
+/// when the matched location actually changes, not on every
+/// `refreshListenable` tick, so `isRestoring` flipping without a location
+/// change left the splash on screen forever the first time this was tried.
 GoRouter buildAppRouter({
   GlobalKey<NavigatorState>? navigatorKey,
   AuthSession? authSession,
@@ -33,7 +40,6 @@ GoRouter buildAppRouter({
     redirect: authSession == null
         ? null
         : (context, state) {
-            if (authSession.isRestoring) return null;
             final goingToSignIn = state.matchedLocation == '/sign-in';
             if (!authSession.isSignedIn && !goingToSignIn) return '/sign-in';
             if (authSession.isSignedIn && goingToSignIn) return '/';
@@ -43,10 +49,7 @@ GoRouter buildAppRouter({
       GoRoute(
         path: '/',
         name: 'door',
-        builder: (context, state) =>
-            authSession != null && authSession.isRestoring
-            ? const SplashScreen()
-            : const DoorScreen(),
+        builder: (context, state) => const DoorScreen(),
       ),
       if (authSession != null)
         GoRoute(
