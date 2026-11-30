@@ -1,7 +1,7 @@
 'use strict';
 
-const { DynamoDBClient, PutItemCommand } = require('@aws-sdk/client-dynamodb');
-const { marshall } = require('@aws-sdk/util-dynamodb');
+const { DynamoDBClient, PutItemCommand, QueryCommand } = require('@aws-sdk/client-dynamodb');
+const { marshall, unmarshall } = require('@aws-sdk/util-dynamodb');
 const crypto = require('crypto');
 
 // Auth is now Cognito's job — API Gateway's JWT authorizer rejects
@@ -201,6 +201,80 @@ async function handleEvents(event, requestId) {
   return jsonResponse(200, { results });
 }
 
+// Same "venueId always from the caller's own token" rule as the write
+// routes — no manager-only gate, this is just a second screen any
+// signed-in user can open for their own account. PK = VENUE#{id}#{day}
+// is already exactly a day's VerificationEvent partition — Shift items
+// use a different PK shape with no date suffix, so this needs no
+// FilterExpression to exclude them.
+function todayUtc() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+async function queryVenueDay(venueId, date) {
+  const items = [];
+  let exclusiveStartKey;
+  do {
+    const page = await ddb.send(
+      new QueryCommand({
+        TableName: TABLE_NAME,
+        KeyConditionExpression: 'PK = :pk',
+        ExpressionAttributeValues: marshall({ ':pk': `VENUE#${venueId}#${date}` }),
+        ExclusiveStartKey: exclusiveStartKey,
+      }),
+    );
+    for (const raw of page.Items ?? []) {
+      items.push(unmarshall(raw));
+    }
+    exclusiveStartKey = page.LastEvaluatedKey;
+  } while (exclusiveStartKey);
+  return items;
+}
+
+function increment(counts, key) {
+  if (key == null) return;
+  counts[key] = (counts[key] ?? 0) + 1;
+}
+
+async function handleSummary(event, requestId) {
+  const venueId = venueIdFromEvent(event);
+  const date = event.queryStringParameters?.date ?? todayUtc();
+  const items = await queryVenueDay(venueId, date);
+
+  const byRailResult = {};
+  const byHumanDecision = {};
+  const byAgeBand = {};
+  const bySex = {};
+  const byHomeState = {};
+  const homeCityCounts = {};
+
+  for (const item of items) {
+    increment(byRailResult, item.railResult);
+    increment(byHumanDecision, item.humanDecision);
+    increment(byAgeBand, item.ageBand);
+    increment(bySex, item.sex);
+    increment(byHomeState, item.homeState);
+    increment(homeCityCounts, item.homeCity);
+  }
+
+  const topHomeCities = Object.entries(homeCityCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([city, count]) => ({ city, count }));
+
+  return jsonResponse(200, {
+    venueId,
+    date,
+    totalEvents: items.length,
+    byRailResult,
+    byHumanDecision,
+    byAgeBand,
+    bySex,
+    byHomeState,
+    topHomeCities,
+  });
+}
+
 exports.handler = async (event) => {
   const requestId = event.requestContext?.requestId ?? crypto.randomUUID();
   const method = event.requestContext?.http?.method ?? event.httpMethod;
@@ -224,6 +298,10 @@ exports.handler = async (event) => {
 
     if (method === 'POST' && path === '/v1/events') {
       return await handleEvents(event, requestId);
+    }
+
+    if (method === 'GET' && path === '/v1/summary') {
+      return await handleSummary(event, requestId);
     }
 
     return errorResponse(404, 'not_found', `No route for ${method} ${path}`, requestId);

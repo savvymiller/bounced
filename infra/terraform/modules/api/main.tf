@@ -1,6 +1,7 @@
-# Demo ingest API: GET /v1/config, POST /v1/shifts, POST /v1/events.
+# Demo ingest/summary API: GET /v1/config, POST /v1/shifts,
+# POST /v1/events, GET /v1/summary.
 #
-# GET /v1/config stays open (static, public-safe config). The other two
+# GET /v1/config stays open (static, public-safe config). The other
 # routes require a Cognito-issued JWT (see modules/auth) — API Gateway
 # validates the token before the Lambda ever runs, so an invalid/missing
 # token never reaches application code.
@@ -33,7 +34,7 @@ resource "aws_iam_role_policy" "lambda_dynamodb" {
     Version = "2012-10-17"
     Statement = [{
       Effect   = "Allow"
-      Action   = ["dynamodb:PutItem"]
+      Action   = ["dynamodb:PutItem", "dynamodb:Query"]
       Resource = var.table_arn
     }]
   })
@@ -116,6 +117,17 @@ resource "aws_apigatewayv2_route" "post_shifts" {
 resource "aws_apigatewayv2_route" "post_events" {
   api_id             = aws_apigatewayv2_api.http.id
   route_key          = "POST /v1/events"
+  target             = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+# Any signed-in user, not a manager-only gate — see handler.js's
+# handleSummary comment. venueId comes from the caller's own token, same
+# as the write routes, so a user can only ever see their own venue.
+resource "aws_apigatewayv2_route" "get_summary" {
+  api_id             = aws_apigatewayv2_api.http.id
+  route_key          = "GET /v1/summary"
   target             = "integrations/${aws_apigatewayv2_integration.lambda.id}"
   authorization_type = "JWT"
   authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
