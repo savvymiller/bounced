@@ -3,13 +3,16 @@
 /// barcodes use this format, so this works against real cards, not just
 /// fixtures.
 ///
-/// Deliberately narrow: extracts only what the door needs (date of birth,
-/// expiration, issuing state) via regex on the well-known three-letter
-/// element codes, rather than walking the subfile offset table —
-/// real-world lightweight AAMVA readers do this too, since it is robust to
-/// the header/version differences between states' encoders. Never extracts
-/// name, address, or document number — that data never needs to exist in
-/// this process at all.
+/// Extracts date of birth, expiration, issuing state, sex, and home
+/// city/state via regex on the well-known three-letter element codes,
+/// rather than walking the subfile offset table — real-world lightweight
+/// AAMVA readers do this too, since it is robust to the header/version
+/// differences between states' encoders. Still never extracts name,
+/// street address, or document number — those aren't needed for the
+/// age-check or the demographic rollup this feeds (see
+/// ROADMAP.md/README.md's "known limitations" for the retention tradeoff
+/// sex/home-city/state represent, deliberately accepted for the manager
+/// dashboard).
 library;
 
 sealed class AamvaResult {
@@ -22,11 +25,25 @@ final class AamvaParsed extends AamvaResult {
     required this.dateOfBirth,
     required this.expiration,
     required this.jurisdiction,
+    required this.sex,
+    this.homeCity,
+    this.homeState,
   });
 
   final DateTime dateOfBirth;
   final DateTime expiration;
   final String jurisdiction;
+
+  /// `M`/`F`/`X` (AAMVA `DBC`: 1/2/anything else). Defaults to `X` rather
+  /// than failing the whole parse — a card missing this field shouldn't
+  /// block the age decision it's actually needed for.
+  final String sex;
+
+  /// Home address city/state (AAMVA `DAI`/`DAJ`) — independently nullable,
+  /// genuinely fine to be missing. Not the issuing state: a card's holder
+  /// may have moved since it was issued.
+  final String? homeCity;
+  final String? homeState;
 }
 
 /// The issuer identification number was recognized but isn't in
@@ -134,6 +151,14 @@ final _iinPattern = RegExp(r'ANSI\s*(\d{6})');
 final _dobPattern = RegExp(r'DBB(\d{8})');
 final _expirationPattern = RegExp(r'DBA(\d{8})');
 
+// Sex/home-city/home-state are variable-length text fields, not
+// fixed-digit — real AAMVA payloads are newline-separated "XXXvalue"
+// lines, so these are anchored to a line rather than searched anywhere
+// in the string.
+final _sexPattern = RegExp(r'^DBC(\d)$', multiLine: true);
+final _homeCityPattern = RegExp(r'^DAI(.+)$', multiLine: true);
+final _homeStatePattern = RegExp(r'^DAJ(.+)$', multiLine: true);
+
 AamvaResult parseAamva(String raw) {
   final iinMatch = _iinPattern.firstMatch(raw);
   if (iinMatch == null) return const AamvaMalformed();
@@ -158,8 +183,19 @@ AamvaResult parseAamva(String raw) {
     dateOfBirth: dob,
     expiration: expiration,
     jurisdiction: supported,
+    sex: _parseSex(_sexPattern.firstMatch(raw)?.group(1)),
+    homeCity: _homeCityPattern.firstMatch(raw)?.group(1)?.trim(),
+    homeState: _homeStatePattern.firstMatch(raw)?.group(1)?.trim(),
   );
 }
+
+/// AAMVA `DBC`: 1 = male, 2 = female, anything else (including 9 = not
+/// specified, or missing entirely) = unspecified.
+String _parseSex(String? code) => switch (code) {
+  '1' => 'M',
+  '2' => 'F',
+  _ => 'X',
+};
 
 /// AAMVA's standard US date encoding: MMDDCCYY.
 DateTime? _parseMmDdCcYy(String digits) {

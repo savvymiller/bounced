@@ -3,12 +3,25 @@ import 'package:verifier_app/rails/aamva.dart';
 
 /// Builds a raw AAMVA-ish payload good enough to exercise [parseAamva] —
 /// real decoders care about more header bytes than this, but [parseAamva]
-/// only looks for the ANSI/IIN marker and the DBB/DBA element codes, so
-/// that's all this needs to provide.
-String _rawFor({required String iin, String? dob, String? expiration}) {
+/// only looks for the ANSI/IIN marker and a handful of element codes, so
+/// that's all this needs to provide. [sex]/[homeCity]/[homeState] are put
+/// on their own lines, matching real AAMVA payloads (confirmed from an
+/// actual scan): fields are newline-separated, which is why
+/// `aamva.dart`'s sex/city/state regexes are line-anchored.
+String _rawFor({
+  required String iin,
+  String? dob,
+  String? expiration,
+  String? sex,
+  String? homeCity,
+  String? homeState,
+}) {
   final buffer = StringBuffer('@\n\x1e\rANSI ${iin}0902DL00410278ZV03190008DL');
   if (dob != null) buffer.write('DBB$dob');
   if (expiration != null) buffer.write('DBA$expiration');
+  if (sex != null) buffer.write('\nDBC$sex');
+  if (homeCity != null) buffer.write('\nDAI$homeCity');
+  if (homeState != null) buffer.write('\nDAJ$homeState');
   return buffer.toString();
 }
 
@@ -84,6 +97,72 @@ void main() {
         _rawFor(iin: '636014', dob: '13991990', expiration: '01012030'),
       );
       expect(result, isA<AamvaMalformed>());
+    });
+
+    test('sex code 1 maps to M, code 2 maps to F', () {
+      final male = parseAamva(
+        _rawFor(
+          iin: '636014',
+          dob: '01011990',
+          expiration: '01012030',
+          sex: '1',
+        ),
+      );
+      expect((male as AamvaParsed).sex, 'M');
+
+      final female = parseAamva(
+        _rawFor(
+          iin: '636014',
+          dob: '01011990',
+          expiration: '01012030',
+          sex: '2',
+        ),
+      );
+      expect((female as AamvaParsed).sex, 'F');
+    });
+
+    test('an unrecognized sex code, or a missing one, defaults to X rather '
+        'than failing the parse', () {
+      final unspecified = parseAamva(
+        _rawFor(
+          iin: '636014',
+          dob: '01011990',
+          expiration: '01012030',
+          sex: '9',
+        ),
+      );
+      expect((unspecified as AamvaParsed).sex, 'X');
+
+      final missing = parseAamva(
+        _rawFor(iin: '636014', dob: '01011990', expiration: '01012030'),
+      );
+      expect((missing as AamvaParsed).sex, 'X');
+    });
+
+    test('home city/state are extracted when present', () {
+      final result = parseAamva(
+        _rawFor(
+          iin: '636037',
+          dob: '01011990',
+          expiration: '01012030',
+          homeCity: 'ELKHART',
+          homeState: 'IN',
+        ),
+      );
+
+      final parsed = result as AamvaParsed;
+      expect(parsed.homeCity, 'ELKHART');
+      expect(parsed.homeState, 'IN');
+    });
+
+    test('home city/state are independently null when absent', () {
+      final result = parseAamva(
+        _rawFor(iin: '636014', dob: '01011990', expiration: '01012030'),
+      );
+
+      final parsed = result as AamvaParsed;
+      expect(parsed.homeCity, isNull);
+      expect(parsed.homeState, isNull);
     });
   });
 }
