@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../api/tapid_api_client.dart';
@@ -90,8 +91,22 @@ class _DoorScreenState extends State<DoorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // The dashboard only exists when a backend is configured — same
+    // condition that gates whether submitEvent has anywhere to report to.
+    final hasBackend = context.watch<TapidApiClient?>() != null;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Door')),
+      appBar: AppBar(
+        title: const Text('Door'),
+        actions: [
+          if (hasBackend)
+            IconButton(
+              icon: const Icon(Icons.bar_chart),
+              tooltip: 'Venue summary',
+              onPressed: () => context.push('/dashboard'),
+            ),
+        ],
+      ),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),

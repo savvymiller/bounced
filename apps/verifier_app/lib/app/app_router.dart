@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../api/auth_session.dart';
 import '../screens/auth/sign_in_screen.dart';
+import '../screens/dashboard/dashboard_screen.dart';
 import '../screens/door/door_screen.dart';
 
 /// [DoorScreen], plus [SignInScreen] when [authSession] is non-null.
@@ -47,6 +48,15 @@ GoRouter buildAppRouter({
           path: '/sign-in',
           name: 'sign-in',
           builder: (context, state) => const SignInScreen(),
+        ),
+      // Only exists when sign-in does — no account to show data for
+      // otherwise. Not a manager-only route: any signed-in user reaches
+      // this for their own venue.
+      if (authSession != null)
+        GoRoute(
+          path: '/dashboard',
+          name: 'dashboard',
+          builder: (context, state) => const DashboardScreen(),
         ),
     ],
   );
