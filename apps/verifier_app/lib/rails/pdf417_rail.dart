@@ -75,11 +75,17 @@ class Pdf417Rail implements VerificationRail {
         expiration: final expiration,
         dateOfBirth: final dob,
         jurisdiction: final jurisdiction,
+        sex: final sex,
+        homeCity: final homeCity,
+        homeState: final homeState,
       ) =>
         _decide(
           expiration: expiration,
           dob: dob,
           jurisdiction: jurisdiction,
+          sex: sex,
+          homeCity: homeCity,
+          homeState: homeState,
           eventId: eventId,
           occurredAt: occurredAt,
           readLatency: readLatency,
@@ -91,6 +97,9 @@ class Pdf417Rail implements VerificationRail {
     required DateTime expiration,
     required DateTime dob,
     required String jurisdiction,
+    required String sex,
+    required String? homeCity,
+    required String? homeState,
     required String eventId,
     required DateTime occurredAt,
     required Duration readLatency,
@@ -106,12 +115,17 @@ class Pdf417Rail implements VerificationRail {
       );
     }
 
-    final ageAtLeast21 = _ageInYears(dob, now) >= 21;
+    final age = _ageInYears(dob, now);
+    final ageAtLeast21 = age >= 21;
     return VerificationOutcome(
       eventId: eventId,
       result: ageAtLeast21 ? RailResult.approved : RailResult.declined,
       ageAtLeast21: ageAtLeast21,
       issuingJurisdiction: jurisdiction,
+      sex: sex,
+      ageBand: _ageBand(age),
+      homeCity: homeCity,
+      homeState: homeState,
       occurredAt: occurredAt,
       readLatency: readLatency,
     );
@@ -125,3 +139,14 @@ int _ageInYears(DateTime dob, DateTime now) {
   if (!hadBirthdayThisYear) age--;
   return age;
 }
+
+/// A coarse bucket, not the exact age — see [VerificationOutcome.ageBand].
+String _ageBand(int age) => switch (age) {
+  < 21 => '<21',
+  >= 21 && < 25 => '21-24',
+  >= 25 && < 35 => '25-34',
+  >= 35 && < 45 => '35-44',
+  >= 45 && < 55 => '45-54',
+  >= 55 && < 65 => '55-64',
+  _ => '65+',
+};
