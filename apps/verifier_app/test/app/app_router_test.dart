@@ -41,7 +41,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsWidgets);
 
-      authSession.signIn(idToken: 'abc.def.ghi');
+      authSession.signIn(idToken: 'abc.def.ghi', refreshToken: 'rt-1');
       await tester.pumpAndSettle();
 
       expect(find.text('Scan ID'), findsOneWidget);
@@ -49,7 +49,8 @@ void main() {
   );
 
   testWidgets('signing out redirects back to sign-in', (tester) async {
-    final authSession = AuthSession()..signIn(idToken: 'abc.def.ghi');
+    final authSession = AuthSession()
+      ..signIn(idToken: 'abc.def.ghi', refreshToken: 'rt-1');
     final router = buildAppRouter(authSession: authSession);
     await tester.pumpWidget(MaterialApp.router(routerConfig: router));
     await tester.pumpAndSettle();

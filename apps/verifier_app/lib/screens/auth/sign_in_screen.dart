@@ -41,12 +41,15 @@ class _SignInScreenState extends State<SignInScreen> {
     });
 
     try {
-      final idToken = await authClient.signIn(
+      final tokens = await authClient.signIn(
         username: _usernameController.text.trim(),
         password: _passwordController.text,
       );
       if (!mounted) return;
-      context.read<AuthSession>().signIn(idToken: idToken);
+      await context.read<AuthSession>().signIn(
+        idToken: tokens.idToken,
+        refreshToken: tokens.refreshToken,
+      );
     } on CognitoAuthException catch (error) {
       if (!mounted) return;
       setState(() => _error = error.message);
