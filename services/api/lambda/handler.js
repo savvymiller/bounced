@@ -104,6 +104,16 @@ async function handleClaimShift(event, requestId) {
   });
 }
 
+// The table's TTL attribute has been configured since it was created, but
+// nothing ever actually set a value for it — every event has been kept
+// forever by accident. Now that events carry real demographic data
+// (sex/ageBand/homeCity/homeState), that accident matters more: wire up
+// the 90-day operational window the table was designed for. Based on
+// receivedAt (this Lambda's own clock), not the client-supplied
+// occurredAt, so a backdated/skewed device clock can't extend or shrink
+// how long a record is kept.
+const RETENTION_SECONDS = 90 * 24 * 60 * 60;
+
 async function putEventIdempotent(evt, venueId, requestId) {
   const occurredAt = evt.occurredAt ?? new Date().toISOString();
   const day = occurredAt.slice(0, 10);
@@ -123,11 +133,16 @@ async function putEventIdempotent(evt, venueId, requestId) {
     humanDecision: evt.humanDecision ?? null,
     refusalReason: evt.refusalReason ?? null,
     issuingJurisdiction: evt.issuingJurisdiction ?? null,
+    sex: evt.sex ?? null,
+    ageBand: evt.ageBand ?? null,
+    homeCity: evt.homeCity ?? null,
+    homeState: evt.homeState ?? null,
     occurredAt,
     receivedAt,
     clockSkewMs,
     readLatencyMs: evt.readLatencyMs ?? null,
     syncedOffline: evt.syncedOffline ?? false,
+    ttl: Math.floor(Date.parse(receivedAt) / 1000) + RETENTION_SECONDS,
     GSI1PK: `ORG#${ORG_ID}`,
     GSI1SK: `EVT#${occurredAt}`,
     GSI2PK: `DEVICE#${DEVICE_ID}`,

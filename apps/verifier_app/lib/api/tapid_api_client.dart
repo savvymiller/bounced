@@ -6,7 +6,10 @@ import '../rails/verification_outcome.dart';
 import '../screens/door/human_decision.dart';
 
 /// Reports a verification outcome and the attendant's decision to the demo
-/// backend's `POST /v1/events` (services/api/lambda/handler.js).
+/// backend's `POST /v1/events` (services/api/lambda/handler.js), including
+/// [VerificationOutcome]'s demographic fields (`sex`/`ageBand`/`homeCity`/
+/// `homeState`) feeding the manager dashboard — null for any outcome that
+/// never had them in the first place.
 /// Bearer-auth with a real, per-user Cognito ID token (see
 /// `AuthSession`/`CognitoAuthClient`) — [getToken] is read fresh on every
 /// call rather than captured once at construction, since a signed-in
@@ -53,6 +56,10 @@ class TapidApiClient {
           'humanDecision': decision.name,
           'refusalReason': reason?.name,
           'issuingJurisdiction': outcome.issuingJurisdiction,
+          'sex': outcome.sex,
+          'ageBand': outcome.ageBand,
+          'homeCity': outcome.homeCity,
+          'homeState': outcome.homeState,
           'occurredAt': outcome.occurredAt.toIso8601String(),
           'shiftId': shiftId,
           'readLatencyMs': outcome.readLatency.inMilliseconds,
