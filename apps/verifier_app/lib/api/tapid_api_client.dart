@@ -6,8 +6,12 @@ import '../rails/verification_outcome.dart';
 import '../screens/door/human_decision.dart';
 
 /// Reports a verification outcome and the attendant's decision to the demo
-/// backend's `POST /v1/events` (services/api/lambda/handler.js). Bearer-auth
-/// only — this is a demo client, not the real device-attestation story.
+/// backend's `POST /v1/events` (services/api/lambda/handler.js).
+/// Bearer-auth with a real, per-user Cognito ID token (see
+/// `AuthSession`/`CognitoAuthClient`) — [getToken] is read fresh on every
+/// call rather than captured once at construction, since a signed-in
+/// session's token can change (sign-out, re-sign-in) over the client's
+/// lifetime.
 ///
 /// Fire-and-forget by design: [submitEvent] swallows network/HTTP errors and
 /// returns a bool rather than throwing, so a dropped connection never blocks
@@ -17,14 +21,14 @@ import '../screens/door/human_decision.dart';
 class TapidApiClient {
   TapidApiClient({
     required Uri baseUrl,
-    required String bearerToken,
+    required Future<String?> Function() getToken,
     http.Client? httpClient,
   }) : _eventsUrl = baseUrl.resolve('/v1/events'),
-       _authHeader = 'Bearer $bearerToken',
+       _tokenProvider = getToken,
        _client = httpClient ?? http.Client();
 
   final Uri _eventsUrl;
-  final String _authHeader;
+  final Future<String?> Function() _tokenProvider;
   final http.Client _client;
 
   /// Posts one event. Returns true if the server accepted or recognized it
@@ -37,6 +41,9 @@ class TapidApiClient {
     RefusalReason? reason,
     required String shiftId,
   }) async {
+    final token = await _tokenProvider();
+    if (token == null) return false;
+
     final body = jsonEncode({
       'events': [
         {
@@ -59,7 +66,7 @@ class TapidApiClient {
         _eventsUrl,
         headers: {
           'content-type': 'application/json',
-          'authorization': _authHeader,
+          'authorization': 'Bearer $token',
         },
         body: body,
       );

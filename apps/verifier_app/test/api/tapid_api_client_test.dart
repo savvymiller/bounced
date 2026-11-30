@@ -21,7 +21,7 @@ void main() {
     http.Request? captured;
     final client = TapidApiClient(
       baseUrl: Uri.parse('https://api.example.com'),
-      bearerToken: 'secret-token',
+      getToken: () async => 'secret-token',
       httpClient: MockClient((request) async {
         captured = request;
         return http.Response(
@@ -65,7 +65,7 @@ void main() {
   test('a refusal reason is included when present', () async {
     final client = TapidApiClient(
       baseUrl: Uri.parse('https://api.example.com'),
-      bearerToken: 'secret-token',
+      getToken: () async => 'secret-token',
       httpClient: MockClient((request) async {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         final event = (body['events'] as List).single as Map<String, dynamic>;
@@ -95,7 +95,7 @@ void main() {
   test('a duplicate result still counts as accepted', () async {
     final client = TapidApiClient(
       baseUrl: Uri.parse('https://api.example.com'),
-      bearerToken: 'secret-token',
+      getToken: () async => 'secret-token',
       httpClient: MockClient(
         (request) async => http.Response(
           jsonEncode({
@@ -121,7 +121,7 @@ void main() {
   test('a rejected result is reported as not accepted', () async {
     final client = TapidApiClient(
       baseUrl: Uri.parse('https://api.example.com'),
-      bearerToken: 'secret-token',
+      getToken: () async => 'secret-token',
       httpClient: MockClient(
         (request) async => http.Response(
           jsonEncode({
@@ -147,7 +147,7 @@ void main() {
   test('a non-2xx response is reported as not accepted', () async {
     final client = TapidApiClient(
       baseUrl: Uri.parse('https://api.example.com'),
-      bearerToken: 'secret-token',
+      getToken: () async => 'secret-token',
       httpClient: MockClient(
         (request) async => http.Response('unauthorized', 401),
       ),
@@ -163,12 +163,35 @@ void main() {
     expect(accepted, isFalse);
   });
 
+  test('no available token (not signed in) is reported as not accepted, '
+      'without attempting a network call', () async {
+    var requested = false;
+    final client = TapidApiClient(
+      baseUrl: Uri.parse('https://api.example.com'),
+      getToken: () async => null,
+      httpClient: MockClient((request) async {
+        requested = true;
+        return http.Response('should not be called', 500);
+      }),
+    );
+
+    final accepted = await client.submitEvent(
+      _outcome,
+      decision: HumanDecision.allowed,
+      reason: null,
+      shiftId: 'sft_demo',
+    );
+
+    expect(accepted, isFalse);
+    expect(requested, isFalse);
+  });
+
   test(
     'a thrown network error is reported as not accepted, not rethrown',
     () async {
       final client = TapidApiClient(
         baseUrl: Uri.parse('https://api.example.com'),
-        bearerToken: 'secret-token',
+        getToken: () async => 'secret-token',
         httpClient: MockClient((request) async {
           throw const SocketExceptionStub();
         }),

@@ -1,15 +1,24 @@
 import 'package:flutter/material.dart';
 
+import 'api/auth_session.dart';
+import 'api/cognito_auth_client.dart';
 import 'api/tapid_api_client.dart';
 import 'app/app_shell.dart';
 import 'rails/pdf417_rail.dart';
 
 /// Backend connection details, supplied at build/run time via
-/// `--dart-define=API_BASE_URL=... --dart-define=API_BEARER_TOKEN=...`.
-/// Never hardcoded, never committed. Both must be non-empty for the app to
-/// report outcomes anywhere — see `TapidApiClient`'s doc comment.
+/// `--dart-define`. Never hardcoded, never committed.
+///
+/// `COGNITO_APP_CLIENT_ID`/`COGNITO_REGION` gate sign-in: both non-empty
+/// means the app has a sign-in screen and gates the door screen behind it
+/// (see `app_router.dart`); either empty means no sign-in exists at all —
+/// the app runs exactly as it did before auth existed.
+///
+/// `API_BASE_URL` additionally gates whether a signed-in session actually
+/// reports anywhere — see `TapidApiClient`'s doc comment.
 const _apiBaseUrl = String.fromEnvironment('API_BASE_URL');
-const _apiBearerToken = String.fromEnvironment('API_BEARER_TOKEN');
+const _cognitoAppClientId = String.fromEnvironment('COGNITO_APP_CLIENT_ID');
+const _cognitoRegion = String.fromEnvironment('COGNITO_REGION');
 
 /// The composition root. `Pdf417Rail` is the production rail — it reads the
 /// barcode on the back of a physical ID via the device camera, needing no
@@ -20,14 +29,33 @@ Future<void> main() async {
   final navigatorKey = GlobalKey<NavigatorState>();
   final rail = Pdf417Rail.live(navigatorKey: navigatorKey);
 
-  final apiClient = _apiBaseUrl.isNotEmpty && _apiBearerToken.isNotEmpty
-      ? TapidApiClient(
-          baseUrl: Uri.parse(_apiBaseUrl),
-          bearerToken: _apiBearerToken,
-        )
-      : null;
+  AuthSession? authSession;
+  CognitoAuthClient? authClient;
+  TapidApiClient? apiClient;
+
+  if (_cognitoAppClientId.isNotEmpty && _cognitoRegion.isNotEmpty) {
+    authSession = AuthSession();
+    authClient = CognitoAuthClient(
+      region: _cognitoRegion,
+      appClientId: _cognitoAppClientId,
+    );
+
+    if (_apiBaseUrl.isNotEmpty) {
+      final session = authSession;
+      apiClient = TapidApiClient(
+        baseUrl: Uri.parse(_apiBaseUrl),
+        getToken: () async => session.idToken,
+      );
+    }
+  }
 
   runApp(
-    AppShell(rail: rail, apiClient: apiClient, navigatorKey: navigatorKey),
+    AppShell(
+      rail: rail,
+      apiClient: apiClient,
+      authSession: authSession,
+      authClient: authClient,
+      navigatorKey: navigatorKey,
+    ),
   );
 }
