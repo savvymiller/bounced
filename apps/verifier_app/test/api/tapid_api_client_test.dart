@@ -12,6 +12,10 @@ final _outcome = VerificationOutcome(
   result: RailResult.approved,
   ageAtLeast21: true,
   issuingJurisdiction: 'CA',
+  sex: 'F',
+  ageBand: '25-34',
+  homeCity: 'ELKHART',
+  homeState: 'IN',
   occurredAt: DateTime.utc(2026, 7, 29, 4, 12, 33),
   readLatency: const Duration(milliseconds: 1800),
 );
@@ -57,9 +61,55 @@ void main() {
     expect(event['humanDecision'], 'allowed');
     expect(event['refusalReason'], isNull);
     expect(event['issuingJurisdiction'], 'CA');
+    expect(event['sex'], 'F');
+    expect(event['ageBand'], '25-34');
+    expect(event['homeCity'], 'ELKHART');
+    expect(event['homeState'], 'IN');
     expect(event['shiftId'], 'sft_demo');
     expect(event['readLatencyMs'], 1800);
     expect(event['syncedOffline'], isFalse);
+  });
+
+  test('demographic fields are included as null when the outcome never had '
+      'them (e.g. expired/cancelled/readFailed)', () async {
+    final outcomeWithoutDemographics = VerificationOutcome(
+      eventId: 'evt_01H8Y',
+      result: RailResult.expired,
+      issuingJurisdiction: 'CA',
+      occurredAt: DateTime.utc(2026, 7, 29, 4, 12, 33),
+      readLatency: const Duration(milliseconds: 1200),
+    );
+
+    Map<String, dynamic>? captured;
+    final client = TapidApiClient(
+      baseUrl: Uri.parse('https://api.example.com'),
+      getToken: () async => 'secret-token',
+      httpClient: MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        captured = (body['events'] as List).single as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'results': [
+              {'eventId': 'evt_01H8Y', 'status': 'accepted'},
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+
+    await client.submitEvent(
+      outcomeWithoutDemographics,
+      decision: HumanDecision.allowed,
+      reason: null,
+      shiftId: 'sft_demo',
+    );
+
+    expect(captured, isNotNull);
+    expect(captured!['sex'], isNull);
+    expect(captured!['ageBand'], isNull);
+    expect(captured!['homeCity'], isNull);
+    expect(captured!['homeState'], isNull);
   });
 
   test('a refusal reason is included when present', () async {
