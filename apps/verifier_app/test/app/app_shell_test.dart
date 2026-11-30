@@ -1,8 +1,14 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
+import 'package:verifier_app/api/auth_session.dart';
+import 'package:verifier_app/api/tapid_api_client.dart';
 import 'package:verifier_app/app/app_shell.dart';
 import 'package:verifier_app/rails/mock_rail.dart';
 import 'package:verifier_app/rails/verification_rail.dart';
+import 'package:verifier_app/screens/dashboard/dashboard_screen.dart';
 import 'package:verifier_app/screens/door/door_screen.dart';
 
 void main() {
@@ -19,4 +25,42 @@ void main() {
     final context = tester.element(find.byType(DoorScreen));
     expect(Provider.of<VerificationRail>(context, listen: false), same(rail));
   });
+
+  testWidgets(
+    'tapping the venue-summary icon navigates to a dashboard rendering '
+    'real fetched data',
+    (tester) async {
+      final authSession = AuthSession()..signIn(idToken: 'id-token');
+      final apiClient = TapidApiClient(
+        baseUrl: Uri.parse('https://api.example.com'),
+        getToken: () async => authSession.idToken,
+        httpClient: MockClient(
+          (request) async => http.Response(
+            '{"venueId":"v_savvio","date":"2026-11-30","totalEvents":2,'
+            '"byRailResult":{"approved":2},"byHumanDecision":{"allowed":2},'
+            '"byAgeBand":{},"bySex":{},"byHomeState":{},"topHomeCities":[]}',
+            200,
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(
+        AppShell(
+          rail: MockRail(),
+          apiClient: apiClient,
+          authSession: authSession,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.bar_chart), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.bar_chart));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DashboardScreen), findsOneWidget);
+      expect(find.text('2 scans'), findsOneWidget);
+      expect(find.text('approved: 2'), findsOneWidget);
+    },
+  );
 }

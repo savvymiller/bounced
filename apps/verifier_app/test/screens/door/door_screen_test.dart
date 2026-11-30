@@ -120,6 +120,27 @@ void main() {
     expect(captured!.url.path, '/v1/events');
   });
 
+  testWidgets('the venue-summary icon only appears when a backend is '
+      'configured', (tester) async {
+    await tester.pumpWidget(_wrap(MockRail()));
+    expect(find.byIcon(Icons.bar_chart), findsNothing);
+  });
+
+  testWidgets('the venue-summary icon appears when a backend is configured', (
+    tester,
+  ) async {
+    final apiClient = TapidApiClient(
+      baseUrl: Uri.parse('https://api.example.com'),
+      getToken: () async => 'secret-token',
+      httpClient: MockClient((request) async {
+        return http.Response('{"results":[]}', 200);
+      }),
+    );
+
+    await tester.pumpWidget(_wrap(MockRail(), apiClient: apiClient));
+    expect(find.byIcon(Icons.bar_chart), findsOneWidget);
+  });
+
   testWidgets('a thrown error surfaces a retry screen instead of crashing', (
     tester,
   ) async {

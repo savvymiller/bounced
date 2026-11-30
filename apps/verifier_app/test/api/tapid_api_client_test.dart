@@ -257,6 +257,116 @@ void main() {
       expect(accepted, isFalse);
     },
   );
+
+  group('fetchSummary', () {
+    const summaryJson = {
+      'venueId': 'v_savvio',
+      'date': '2026-11-30',
+      'totalEvents': 1,
+      'byRailResult': {'approved': 1},
+      'byHumanDecision': {'allowed': 1},
+      'byAgeBand': {'25-34': 1},
+      'bySex': {'F': 1},
+      'byHomeState': {'IN': 1},
+      'topHomeCities': [
+        {'city': 'ELKHART', 'count': 1},
+      ],
+    };
+
+    test('GETs /v1/summary with no date param when none is given', () async {
+      http.Request? captured;
+      final client = TapidApiClient(
+        baseUrl: Uri.parse('https://api.example.com'),
+        getToken: () async => 'secret-token',
+        httpClient: MockClient((request) async {
+          captured = request;
+          return http.Response(jsonEncode(summaryJson), 200);
+        }),
+      );
+
+      final summary = await client.fetchSummary();
+
+      expect(summary, isNotNull);
+      expect(captured!.method, 'GET');
+      expect(captured!.url, Uri.parse('https://api.example.com/v1/summary'));
+      expect(captured!.headers['authorization'], 'Bearer secret-token');
+    });
+
+    test('includes a YYYY-MM-DD date param when a date is given', () async {
+      http.Request? captured;
+      final client = TapidApiClient(
+        baseUrl: Uri.parse('https://api.example.com'),
+        getToken: () async => 'secret-token',
+        httpClient: MockClient((request) async {
+          captured = request;
+          return http.Response(jsonEncode(summaryJson), 200);
+        }),
+      );
+
+      await client.fetchSummary(date: DateTime.utc(2026, 1, 5));
+
+      expect(captured!.url.queryParameters['date'], '2026-01-05');
+    });
+
+    test('parses a successful response into a VenueSummary', () async {
+      final client = TapidApiClient(
+        baseUrl: Uri.parse('https://api.example.com'),
+        getToken: () async => 'secret-token',
+        httpClient: MockClient(
+          (request) async => http.Response(jsonEncode(summaryJson), 200),
+        ),
+      );
+
+      final summary = await client.fetchSummary();
+
+      expect(summary, isNotNull);
+      expect(summary!.totalEvents, 1);
+      expect(summary.bySex, {'F': 1});
+      expect(summary.topHomeCities.single.city, 'ELKHART');
+    });
+
+    test(
+      'returns null without a network call when there is no token',
+      () async {
+        var requested = false;
+        final client = TapidApiClient(
+          baseUrl: Uri.parse('https://api.example.com'),
+          getToken: () async => null,
+          httpClient: MockClient((request) async {
+            requested = true;
+            return http.Response('should not be called', 500);
+          }),
+        );
+
+        expect(await client.fetchSummary(), isNull);
+        expect(requested, isFalse);
+      },
+    );
+
+    test('returns null on a non-2xx response', () async {
+      final client = TapidApiClient(
+        baseUrl: Uri.parse('https://api.example.com'),
+        getToken: () async => 'secret-token',
+        httpClient: MockClient(
+          (request) async => http.Response('forbidden', 403),
+        ),
+      );
+
+      expect(await client.fetchSummary(), isNull);
+    });
+
+    test('returns null rather than throwing on a network error', () async {
+      final client = TapidApiClient(
+        baseUrl: Uri.parse('https://api.example.com'),
+        getToken: () async => 'secret-token',
+        httpClient: MockClient((request) async {
+          throw const SocketExceptionStub();
+        }),
+      );
+
+      expect(await client.fetchSummary(), isNull);
+    });
+  });
 }
 
 /// A throwaway stand-in for `dart:io`'s `SocketException` — avoids pulling

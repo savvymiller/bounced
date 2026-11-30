@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../rails/verification_outcome.dart';
 import '../screens/door/human_decision.dart';
+import 'venue_summary.dart';
 
 /// Reports a verification outcome and the attendant's decision to the demo
 /// backend's `POST /v1/events` (services/api/lambda/handler.js), including
@@ -27,10 +28,12 @@ class TapidApiClient {
     required Future<String?> Function() getToken,
     http.Client? httpClient,
   }) : _eventsUrl = baseUrl.resolve('/v1/events'),
+       _summaryUrl = baseUrl.resolve('/v1/summary'),
        _tokenProvider = getToken,
        _client = httpClient ?? http.Client();
 
   final Uri _eventsUrl;
+  final Uri _summaryUrl;
   final Future<String?> Function() _tokenProvider;
   final http.Client _client;
 
@@ -92,5 +95,41 @@ class TapidApiClient {
     }
   }
 
+  /// Fetches the demographic rollup for [date] (defaults to today, UTC —
+  /// matches how the backend slices `occurredAt` into a day), scoped to
+  /// the signed-in user's own venue server-side. Returns null on any
+  /// failure (no token, network error, non-2xx, unparseable body) rather
+  /// than throwing — the dashboard screen shows an error state either way.
+  Future<VenueSummary?> fetchSummary({DateTime? date}) async {
+    final token = await _tokenProvider();
+    if (token == null) return null;
+
+    final uri = date == null
+        ? _summaryUrl
+        : _summaryUrl.replace(queryParameters: {'date': _isoDate(date)});
+
+    try {
+      final response = await _client.get(
+        uri,
+        headers: {'authorization': 'Bearer $token'},
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        return null;
+      }
+      return VenueSummary.fromJson(
+        jsonDecode(response.body) as Map<String, dynamic>,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   void close() => _client.close();
+}
+
+String _isoDate(DateTime date) {
+  final y = date.year.toString().padLeft(4, '0');
+  final m = date.month.toString().padLeft(2, '0');
+  final d = date.day.toString().padLeft(2, '0');
+  return '$y-$m-$d';
 }
