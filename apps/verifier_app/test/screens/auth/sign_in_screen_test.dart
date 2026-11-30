@@ -12,17 +12,22 @@ import 'package:verifier_app/screens/auth/sign_in_screen.dart';
 class _FakeCognitoAuthClient implements CognitoAuthClient {
   _FakeCognitoAuthClient(this._result);
 
-  /// Either a token [String] to return, or a [CognitoAuthException] to throw.
+  /// Either [CognitoTokens] to return, or a [CognitoAuthException] to throw.
   final Object _result;
 
   @override
-  Future<String> signIn({
+  Future<CognitoTokens> signIn({
     required String username,
     required String password,
   }) async {
     final result = _result;
     if (result is CognitoAuthException) throw result;
-    return result as String;
+    return result as CognitoTokens;
+  }
+
+  @override
+  Future<String> refresh({required String refreshToken}) async {
+    throw UnimplementedError('not exercised by SignInScreen');
   }
 
   @override
@@ -45,7 +50,12 @@ void main() {
   ) async {
     final authSession = AuthSession();
     await tester.pumpWidget(
-      _wrap(_FakeCognitoAuthClient('the-id-token'), authSession),
+      _wrap(
+        _FakeCognitoAuthClient(
+          const CognitoTokens(idToken: 'the-id-token', refreshToken: 'rt-1'),
+        ),
+        authSession,
+      ),
     );
 
     await tester.enterText(find.byType(TextField).at(0), 'demo@tapid.test');

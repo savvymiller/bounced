@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'api/auth_session.dart';
 import 'api/cognito_auth_client.dart';
 import 'api/tapid_api_client.dart';
+import 'api/token_store.dart';
 import 'app/app_shell.dart';
 import 'rails/pdf417_rail.dart';
 
@@ -34,14 +37,22 @@ Future<void> main() async {
   TapidApiClient? apiClient;
 
   if (_cognitoAppClientId.isNotEmpty && _cognitoRegion.isNotEmpty) {
-    authSession = AuthSession();
-    authClient = CognitoAuthClient(
+    final session = AuthSession(tokenStore: SecureTokenStore.device());
+    final client = CognitoAuthClient(
       region: _cognitoRegion,
       appClientId: _cognitoAppClientId,
     );
+    authSession = session;
+    authClient = client;
+
+    unawaited(
+      session.restore(
+        refreshIdToken: (refreshToken) =>
+            client.refresh(refreshToken: refreshToken),
+      ),
+    );
 
     if (_apiBaseUrl.isNotEmpty) {
-      final session = authSession;
       apiClient = TapidApiClient(
         baseUrl: Uri.parse(_apiBaseUrl),
         getToken: () async => session.idToken,

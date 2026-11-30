@@ -30,7 +30,8 @@ void main() {
     'tapping the venue-summary icon navigates to a dashboard rendering '
     'real fetched data',
     (tester) async {
-      final authSession = AuthSession()..signIn(idToken: 'id-token');
+      final authSession = AuthSession()
+        ..signIn(idToken: 'id-token', refreshToken: 'rt-1');
       final apiClient = TapidApiClient(
         baseUrl: Uri.parse('https://api.example.com'),
         getToken: () async => authSession.idToken,

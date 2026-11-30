@@ -7,7 +7,7 @@ import 'package:verifier_app/api/cognito_auth_client.dart';
 
 void main() {
   test(
-    'signIn POSTs the expected InitiateAuth shape and returns the ID token',
+    'signIn POSTs the expected InitiateAuth shape and returns both tokens',
     () async {
       http.Request? captured;
       final client = CognitoAuthClient(
@@ -17,19 +17,23 @@ void main() {
           captured = request;
           return http.Response(
             jsonEncode({
-              'AuthenticationResult': {'IdToken': 'the-id-token'},
+              'AuthenticationResult': {
+                'IdToken': 'the-id-token',
+                'RefreshToken': 'the-refresh-token',
+              },
             }),
             200,
           );
         }),
       );
 
-      final idToken = await client.signIn(
+      final tokens = await client.signIn(
         username: 'demo@tapid.test',
         password: 'secret',
       );
 
-      expect(idToken, 'the-id-token');
+      expect(tokens.idToken, 'the-id-token');
+      expect(tokens.refreshToken, 'the-refresh-token');
       expect(captured, isNotNull);
       expect(captured!.method, 'POST');
       expect(
@@ -106,6 +110,26 @@ void main() {
     );
   });
 
+  test('a response missing only the refresh token throws', () async {
+    final client = CognitoAuthClient(
+      region: 'us-east-1',
+      appClientId: 'client-123',
+      httpClient: MockClient(
+        (request) async => http.Response(
+          jsonEncode({
+            'AuthenticationResult': {'IdToken': 'the-id-token'},
+          }),
+          200,
+        ),
+      ),
+    );
+
+    await expectLater(
+      client.signIn(username: 'demo@tapid.test', password: 'secret'),
+      throwsA(isA<CognitoAuthException>()),
+    );
+  });
+
   test('a thrown network error is wrapped in CognitoAuthException', () async {
     final client = CognitoAuthClient(
       region: 'us-east-1',
@@ -119,5 +143,69 @@ void main() {
       client.signIn(username: 'demo@tapid.test', password: 'secret'),
       throwsA(isA<CognitoAuthException>()),
     );
+  });
+
+  group('refresh', () {
+    test('POSTs REFRESH_TOKEN_AUTH and returns the new ID token', () async {
+      http.Request? captured;
+      final client = CognitoAuthClient(
+        region: 'us-east-1',
+        appClientId: 'client-123',
+        httpClient: MockClient((request) async {
+          captured = request;
+          return http.Response(
+            jsonEncode({
+              'AuthenticationResult': {'IdToken': 'fresh-id-token'},
+            }),
+            200,
+          );
+        }),
+      );
+
+      final idToken = await client.refresh(refreshToken: 'the-refresh-token');
+
+      expect(idToken, 'fresh-id-token');
+      final body = jsonDecode(captured!.body) as Map<String, dynamic>;
+      expect(body['AuthFlow'], 'REFRESH_TOKEN_AUTH');
+      expect(body['ClientId'], 'client-123');
+      expect(body['AuthParameters'], {'REFRESH_TOKEN': 'the-refresh-token'});
+    });
+
+    test('a non-200 response throws', () async {
+      final client = CognitoAuthClient(
+        region: 'us-east-1',
+        appClientId: 'client-123',
+        httpClient: MockClient(
+          (request) async => http.Response(
+            jsonEncode({'message': 'Refresh token has expired.'}),
+            400,
+          ),
+        ),
+      );
+
+      await expectLater(
+        client.refresh(refreshToken: 'expired'),
+        throwsA(
+          isA<CognitoAuthException>().having(
+            (e) => e.message,
+            'message',
+            'Refresh token has expired.',
+          ),
+        ),
+      );
+    });
+
+    test('a response with no token throws', () async {
+      final client = CognitoAuthClient(
+        region: 'us-east-1',
+        appClientId: 'client-123',
+        httpClient: MockClient((request) async => http.Response('{}', 200)),
+      );
+
+      await expectLater(
+        client.refresh(refreshToken: 'the-refresh-token'),
+        throwsA(isA<CognitoAuthException>()),
+      );
+    });
   });
 }

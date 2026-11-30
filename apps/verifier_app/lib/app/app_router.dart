@@ -5,6 +5,7 @@ import '../api/auth_session.dart';
 import '../screens/auth/sign_in_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
 import '../screens/door/door_screen.dart';
+import '../screens/splash_screen.dart';
 
 /// [DoorScreen], plus [SignInScreen] when [authSession] is non-null.
 /// Using go_router from the start, even with few routes, so later screens
@@ -32,6 +33,7 @@ GoRouter buildAppRouter({
     redirect: authSession == null
         ? null
         : (context, state) {
+            if (authSession.isRestoring) return null;
             final goingToSignIn = state.matchedLocation == '/sign-in';
             if (!authSession.isSignedIn && !goingToSignIn) return '/sign-in';
             if (authSession.isSignedIn && goingToSignIn) return '/';
@@ -41,7 +43,10 @@ GoRouter buildAppRouter({
       GoRoute(
         path: '/',
         name: 'door',
-        builder: (context, state) => const DoorScreen(),
+        builder: (context, state) =>
+            authSession != null && authSession.isRestoring
+            ? const SplashScreen()
+            : const DoorScreen(),
       ),
       if (authSession != null)
         GoRoute(
