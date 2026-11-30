@@ -93,7 +93,7 @@ void main() {
     http.Request? captured;
     final apiClient = TapidApiClient(
       baseUrl: Uri.parse('https://api.example.com'),
-      bearerToken: 'secret-token',
+      getToken: () async => 'secret-token',
       httpClient: MockClient((request) async {
         captured = request;
         return http.Response('{"results":[{"status":"accepted"}]}', 200);
