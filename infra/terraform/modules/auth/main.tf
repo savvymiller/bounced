@@ -13,9 +13,14 @@ data "aws_region" "current" {}
 resource "aws_cognito_user_pool" "users" {
   name = "${var.project}-${var.environment}-users"
 
-  # Admin-created users only (see README) — no public self-registration
-  # flow exists in the app, so there's nothing to auto-verify on signup.
   username_attributes = ["email"]
+
+  # Lets the app's own self-service SignUp/ConfirmSignUp flow work:
+  # Cognito emails a 6-digit code to the address on SignUp, and the
+  # account can't sign in until that code is submitted. Admin-created
+  # users (e.g. the demo account) are unaffected — they're created
+  # already-confirmed.
+  auto_verified_attributes = ["email"]
 
   password_policy {
     minimum_length    = 8

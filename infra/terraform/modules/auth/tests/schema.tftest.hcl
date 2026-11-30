@@ -50,3 +50,12 @@ run "venue_attribute_exists_for_future_multi_tenant_dashboard" {
     error_message = "A mutable custom:venueId attribute must exist — it's the per-user venue mapping a multi-venue dashboard needs"
   }
 }
+
+run "email_is_auto_verified_for_self_service_signup" {
+  command = plan
+
+  assert {
+    condition     = contains(aws_cognito_user_pool.users.auto_verified_attributes, "email")
+    error_message = "email must be auto-verified — the app's self-service SignUp/ConfirmSignUp flow depends on Cognito emailing a verification code"
+  }
+}
