@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 
 import '../../api/auth_session.dart';
@@ -17,9 +18,15 @@ import 'outcome_card.dart';
 /// it), so every event is attributed to this fixed placeholder.
 const _placeholderShiftId = 'sft_demo';
 
-/// One big button, backed by whatever [VerificationRail] the app shell
-/// injected — `Pdf417Rail` in production, `MockRail` in tests. This screen
-/// doesn't know or care which.
+/// The camera is live the instant this screen mounts — no button to start
+/// it, backed by whatever [VerificationRail] the app shell injected
+/// (`Pdf417Rail` in production, `MockRail` in tests). The live camera
+/// preview (via a [MobileScannerController] the rail itself consumes, see
+/// `Pdf417Rail.live`) is rendered as a permanent base layer; the
+/// outcome/decision UI floats over it as an overlay rather than replacing
+/// it, so the screen always reads as "one door, one camera." "Next
+/// patron" and "Retry" both re-arm scanning on their own — nothing
+/// anywhere restarts the camera manually.
 class DoorScreen extends StatefulWidget {
   const DoorScreen({super.key});
 
@@ -30,11 +37,17 @@ class DoorScreen extends StatefulWidget {
 class _DoorScreenState extends State<DoorScreen> {
   static const _log = AppLogger('door_screen');
 
-  DoorScreenState _state = const Idle();
+  DoorScreenState _state = const Scanning();
 
-  Future<void> _beginVerification() async {
+  @override
+  void initState() {
+    super.initState();
+    _armScanning();
+  }
+
+  Future<void> _armScanning() async {
+    setState(() => _state = const Scanning());
     final rail = context.read<VerificationRail>();
-    setState(() => _state = const Verifying());
 
     try {
       final outcome = await rail.beginVerification();
@@ -88,8 +101,6 @@ class _DoorScreenState extends State<DoorScreen> {
     }
   }
 
-  void _reset() => setState(() => _state = const Idle());
-
   @override
   Widget build(BuildContext context) {
     // The dashboard only exists when a backend is configured — same
@@ -97,6 +108,7 @@ class _DoorScreenState extends State<DoorScreen> {
     final hasBackend = context.watch<TapidApiClient?>() != null;
     // The account screen only exists when auth exists at all.
     final hasAccount = context.watch<AuthSession?>() != null;
+    final scannerController = context.watch<MobileScannerController?>();
 
     return Scaffold(
       appBar: AppBar(
@@ -116,46 +128,74 @@ class _DoorScreenState extends State<DoorScreen> {
             ),
         ],
       ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: switch (_state) {
-            Idle() => _buildIdle(),
-            Verifying() => _buildVerifying(),
-            OutcomeReady(outcome: final outcome) => _buildOutcomeReady(outcome),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          _buildCameraLayer(scannerController),
+          switch (_state) {
+            Scanning() => _buildScanningHint(),
+            OutcomeReady(outcome: final outcome) => _buildOverlay(
+              _buildOutcomeReady(outcome),
+            ),
             DecisionCaptured(
               outcome: final outcome,
               decision: final decision,
               refusalReason: final reason,
             ) =>
-              _buildDecisionCaptured(outcome, decision, reason),
-            VerificationFailed(error: final error) => _buildFailed(error),
+              _buildOverlay(_buildDecisionCaptured(outcome, decision, reason)),
+            VerificationFailed(error: final error) => _buildOverlay(
+              _buildFailed(error),
+            ),
           },
+        ],
+      ),
+    );
+  }
+
+  /// A real camera preview when a controller is available (every build
+  /// outside widget tests), or a plain placeholder otherwise — keeps
+  /// tests from ever touching `mobile_scanner`'s platform channels.
+  Widget _buildCameraLayer(MobileScannerController? controller) {
+    if (controller == null) {
+      return Container(
+        color: Colors.black,
+        child: const Center(
+          child: Icon(Icons.videocam_off, color: Colors.white54, size: 64),
+        ),
+      );
+    }
+    return MobileScanner(controller: controller);
+  }
+
+  Widget _buildScanningHint() {
+    return const Align(
+      alignment: Alignment.bottomCenter,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: 48),
+        child: Text(
+          'Point the camera at the ID barcode',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            shadows: [Shadow(blurRadius: 6)],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildIdle() {
-    return ElevatedButton.icon(
-      onPressed: _beginVerification,
-      icon: const Icon(Icons.qr_code_scanner, size: 32),
-      label: const Text('Scan ID'),
-      style: ElevatedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 32),
-        textStyle: const TextStyle(fontSize: 24),
+  /// The outcome/decision/error UI floats over the still-live camera
+  /// feed, dimmed behind it, rather than replacing it — the camera never
+  /// stops just because a result is being reviewed.
+  Widget _buildOverlay(Widget child) {
+    return Container(
+      color: Colors.black54,
+      child: Center(
+        child: Card(
+          margin: const EdgeInsets.all(24),
+          child: Padding(padding: const EdgeInsets.all(24), child: child),
+        ),
       ),
-    );
-  }
-
-  Widget _buildVerifying() {
-    return const Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        CircularProgressIndicator(),
-        SizedBox(height: 16),
-        Text('Verifying…', style: TextStyle(fontSize: 20)),
-      ],
     );
   }
 
@@ -193,7 +233,10 @@ class _DoorScreenState extends State<DoorScreen> {
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 24),
-        ElevatedButton(onPressed: _reset, child: const Text('Next patron')),
+        ElevatedButton(
+          onPressed: _armScanning,
+          child: const Text('Next patron'),
+        ),
       ],
     );
   }
@@ -206,7 +249,7 @@ class _DoorScreenState extends State<DoorScreen> {
         const SizedBox(height: 16),
         Text('Verification failed: $error', textAlign: TextAlign.center),
         const SizedBox(height: 24),
-        ElevatedButton(onPressed: _reset, child: const Text('Retry')),
+        ElevatedButton(onPressed: _armScanning, child: const Text('Retry')),
       ],
     );
   }

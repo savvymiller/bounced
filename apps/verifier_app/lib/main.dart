@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'api/auth_session.dart';
 import 'api/cognito_auth_client.dart';
@@ -30,7 +31,10 @@ const _cognitoRegion = String.fromEnvironment('COGNITO_REGION');
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final navigatorKey = GlobalKey<NavigatorState>();
-  final rail = Pdf417Rail.live(navigatorKey: navigatorKey);
+  final scannerController = MobileScannerController(
+    formats: const [BarcodeFormat.pdf417],
+  );
+  final rail = Pdf417Rail.live(controller: scannerController);
 
   AuthSession? authSession;
   CognitoAuthClient? authClient;
@@ -66,6 +70,7 @@ Future<void> main() async {
       apiClient: apiClient,
       authSession: authSession,
       authClient: authClient,
+      scannerController: scannerController,
       navigatorKey: navigatorKey,
     ),
   );

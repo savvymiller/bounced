@@ -1,7 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import 'package:verifier_app/api/auth_session.dart';
 import 'package:verifier_app/app/app_router.dart';
+import 'package:verifier_app/rails/mock_rail.dart';
+import 'package:verifier_app/rails/verification_rail.dart';
+import 'package:verifier_app/screens/door/door_screen.dart';
+
+/// DoorScreen now arms scanning (and so reads a VerificationRail) the
+/// instant it mounts, so every test that can reach it needs one in scope
+/// — unlike before, when the rail was only touched on a button tap these
+/// router-level tests never triggered.
+Widget _wrap(GoRouter router) {
+  return Provider<VerificationRail>.value(
+    value: MockRail(),
+    child: MaterialApp.router(routerConfig: router),
+  );
+}
 
 void main() {
   testWidgets(
@@ -9,10 +25,10 @@ void main() {
     'door screen, matching behavior before auth existed',
     (tester) async {
       final router = buildAppRouter();
-      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpWidget(_wrap(router));
       await tester.pumpAndSettle();
 
-      expect(find.text('Scan ID'), findsOneWidget);
+      expect(find.byType(DoorScreen), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
     },
   );
@@ -23,11 +39,11 @@ void main() {
     (tester) async {
       final authSession = AuthSession();
       final router = buildAppRouter(authSession: authSession);
-      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpWidget(_wrap(router));
       await tester.pumpAndSettle();
 
       expect(find.byType(TextField), findsWidgets);
-      expect(find.text('Scan ID'), findsNothing);
+      expect(find.byType(DoorScreen), findsNothing);
     },
   );
 
@@ -37,14 +53,14 @@ void main() {
     (tester) async {
       final authSession = AuthSession();
       final router = buildAppRouter(authSession: authSession);
-      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      await tester.pumpWidget(_wrap(router));
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsWidgets);
 
       authSession.signIn(idToken: 'abc.def.ghi', refreshToken: 'rt-1');
       await tester.pumpAndSettle();
 
-      expect(find.text('Scan ID'), findsOneWidget);
+      expect(find.byType(DoorScreen), findsOneWidget);
     },
   );
 
@@ -52,9 +68,9 @@ void main() {
     final authSession = AuthSession()
       ..signIn(idToken: 'abc.def.ghi', refreshToken: 'rt-1');
     final router = buildAppRouter(authSession: authSession);
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpWidget(_wrap(router));
     await tester.pumpAndSettle();
-    expect(find.text('Scan ID'), findsOneWidget);
+    expect(find.byType(DoorScreen), findsOneWidget);
 
     authSession.signOut();
     await tester.pumpAndSettle();
@@ -67,7 +83,7 @@ void main() {
     final authSession = AuthSession();
     final router = buildAppRouter(authSession: authSession);
     router.go('/create-account');
-    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpWidget(_wrap(router));
     await tester.pumpAndSettle();
 
     expect(find.byType(TextField), findsNWidgets(3));

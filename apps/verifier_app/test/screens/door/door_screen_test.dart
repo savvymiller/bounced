@@ -30,7 +30,8 @@ Widget _wrap(
 
 void main() {
   testWidgets(
-    'full flow: tap -> outcome -> allow -> next patron resets to idle',
+    'scanning starts automatically on mount, and next patron re-arms it '
+    'for a second scan',
     (tester) async {
       final rail = MockRail();
       rail.enqueue(
@@ -41,15 +42,18 @@ void main() {
           latency: Duration.zero,
         ),
       );
+      rail.enqueue(
+        const MockScenario(
+          result: RailResult.declined,
+          ageAtLeast21: false,
+          issuingJurisdiction: 'NY',
+          latency: Duration.zero,
+        ),
+      );
 
       await tester.pumpWidget(_wrap(rail));
-      expect(find.text('Scan ID'), findsOneWidget);
-
-      await tester.tap(find.text('Scan ID'));
-      await tester.pump();
-      expect(find.text('Verifying…'), findsOneWidget);
-
       await tester.pumpAndSettle();
+
       expect(find.text('Approved — 21 or older'), findsOneWidget);
       expect(find.text('Allow entry'), findsOneWidget);
 
@@ -60,9 +64,13 @@ void main() {
       expect(find.text('Next patron'), findsOneWidget);
 
       await tester.tap(find.text('Next patron'));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
-      expect(find.text('Scan ID'), findsOneWidget);
+      // Proves "Next patron" genuinely re-armed the rail for a fresh
+      // scan, rather than just resetting local UI state — the second
+      // scripted scenario only shows up if beginVerification() was
+      // actually called again.
+      expect(find.text('Declined — under 21'), findsOneWidget);
     },
   );
 
@@ -80,7 +88,6 @@ void main() {
     );
 
     await tester.pumpWidget(_wrap(rail));
-    await tester.tap(find.text('Scan ID'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Refuse entry'));
@@ -117,7 +124,6 @@ void main() {
     );
 
     await tester.pumpWidget(_wrap(rail, apiClient: apiClient));
-    await tester.tap(find.text('Scan ID'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Allow entry'));
     await tester.pumpAndSettle();
@@ -129,6 +135,7 @@ void main() {
   testWidgets('the venue-summary icon only appears when a backend is '
       'configured', (tester) async {
     await tester.pumpWidget(_wrap(MockRail()));
+    await tester.pumpAndSettle();
     expect(find.byIcon(Icons.bar_chart), findsNothing);
   });
 
@@ -144,6 +151,7 @@ void main() {
     );
 
     await tester.pumpWidget(_wrap(MockRail(), apiClient: apiClient));
+    await tester.pumpAndSettle();
     expect(find.byIcon(Icons.bar_chart), findsOneWidget);
   });
 
@@ -151,11 +159,13 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(_wrap(MockRail()));
+    await tester.pumpAndSettle();
     expect(find.byIcon(Icons.account_circle), findsNothing);
   });
 
   testWidgets('the account icon appears when auth exists', (tester) async {
     await tester.pumpWidget(_wrap(MockRail(), authSession: AuthSession()));
+    await tester.pumpAndSettle();
     expect(find.byIcon(Icons.account_circle), findsOneWidget);
   });
 
@@ -165,14 +175,25 @@ void main() {
     final rail = MockRail(); // nothing scripted, autoLoop false -> beginVerification() throws
 
     await tester.pumpWidget(_wrap(rail));
-    await tester.tap(find.text('Scan ID'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Verification failed'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
 
+    // Script a real scenario before retrying, proving Retry genuinely
+    // re-calls the rail rather than just clearing the error state.
+    rail.enqueue(
+      const MockScenario(
+        result: RailResult.approved,
+        ageAtLeast21: true,
+        issuingJurisdiction: 'CA',
+        latency: Duration.zero,
+      ),
+    );
+
     await tester.tap(find.text('Retry'));
-    await tester.pump();
-    expect(find.text('Scan ID'), findsOneWidget);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Approved — 21 or older'), findsOneWidget);
   });
 }

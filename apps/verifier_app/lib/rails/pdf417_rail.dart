@@ -1,6 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
-import '../screens/door/barcode_scan_screen.dart';
 import 'aamva.dart';
 import 'verification_outcome.dart';
 import 'verification_rail.dart';
@@ -21,14 +20,22 @@ class Pdf417Rail implements VerificationRail {
   }) : _performScan = scan,
        _clock = now;
 
-  /// Pushes [BarcodeScanScreen] on the app's root navigator and resolves
-  /// with whatever it pops — the raw barcode payload, or null on cancel.
-  factory Pdf417Rail.live({required GlobalKey<NavigatorState> navigatorKey}) {
-    return Pdf417Rail(
-      scan: () => navigatorKey.currentState!.push<String?>(
-        MaterialPageRoute(builder: (_) => const BarcodeScanScreen()),
-      ),
+  /// Consumes [controller]'s detection stream rather than starting/stopping
+  /// the camera itself — [controller] is owned and rendered by whatever
+  /// embeds the live preview (`DoorScreen`), so the camera is already
+  /// running continuously by the time any given [beginVerification] call
+  /// starts waiting for the next barcode.
+  factory Pdf417Rail.live({required MobileScannerController controller}) {
+    return Pdf417Rail(scan: () => _nextBarcode(controller));
+  }
+
+  static Future<String?> _nextBarcode(
+    MobileScannerController controller,
+  ) async {
+    final capture = await controller.barcodes.firstWhere(
+      (capture) => capture.barcodes.any((b) => b.rawValue != null),
     );
+    return capture.barcodes.firstWhere((b) => b.rawValue != null).rawValue;
   }
 
   final Future<String?> Function() _performScan;
