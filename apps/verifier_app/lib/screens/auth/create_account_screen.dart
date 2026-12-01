@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../api/auth_session.dart';
 import '../../api/cognito_auth_client.dart';
 import '../../api/venue_slug.dart';
+import '../../widgets/brand_wordmark.dart';
 
 /// Self-service signup: email/password/venue-name, then the confirmation
 /// code Cognito emails. Two local steps, not two routes — there's nothing
@@ -114,7 +115,11 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
             constraints: const BoxConstraints(maxWidth: 360),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              children: _awaitingCode ? _confirmFields() : _signUpFields(),
+              children: [
+                const BrandWordmark(),
+                const SizedBox(height: 24),
+                ...(_awaitingCode ? _confirmFields() : _signUpFields()),
+              ],
             ),
           ),
         ),

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../api/auth_session.dart';
 import '../../api/cognito_auth_client.dart';
+import '../../widgets/brand_wordmark.dart';
 
 /// Plain email/password form. On success, writes the resulting ID token
 /// into [AuthSession] — the router's redirect (see `app_router.dart`)
@@ -71,6 +72,8 @@ class _SignInScreenState extends State<SignInScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                const BrandWordmark(),
+                const SizedBox(height: 24),
                 TextField(
                   controller: _usernameController,
                   decoration: const InputDecoration(labelText: 'Email'),
