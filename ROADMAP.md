@@ -3,9 +3,15 @@
 ## Done
 
 - Flutter app shell (DI, routing, theming)
-- Door screen (mock-backed)
+- Door screen: camera live the instant it opens, no button — scan →
+  outcome overlays the still-live feed → attendant allows or refuses →
+  scanning resumes automatically for the next patron
 - `Pdf417Rail`: barcode-scan verification rail, replacing the never-built
-  Apple Wallet rail (no Apple entitlement needed)
+  Apple Wallet rail (no Apple entitlement needed). Consumes detections
+  from a `MobileScannerController` the door screen renders and owns, so
+  the camera never starts/stops on its own — `VerificationRail`'s
+  one-Future-in/one-Future-out contract stayed untouched through that
+  rework.
 - Demo AWS backend: API Gateway + Lambda + DynamoDB, deployed to `dev`
 - Repo cleanup + doc simplification
 - Fixed the barcode scanner issuer bug: a real card thought to be from
@@ -30,38 +36,69 @@
   shift-claim UI yet.
 - Replaced the shared static bearer token with real per-user Cognito auth.
   `infra/terraform/modules/auth` adds a User Pool (no-secret app client,
-  `USER_PASSWORD_AUTH`), a `custom:venueId` attribute per user, and
-  `scanner`/`manager` groups — scaffolding for a future multi-venue manager
-  dashboard, not enforced anywhere yet. `POST /v1/shifts` and
-  `POST /v1/events` now require a valid Cognito JWT, checked by API
-  Gateway before the Lambda ever runs; `venueId` is derived from the
-  signed-in user's own token, never from the request body. The client got
-  a real sign-in screen (`lib/screens/auth/sign_in_screen.dart`, backed by
-  `lib/api/cognito_auth_client.dart` — a raw HTTP call to Cognito's public
-  endpoint, no AWS SDK needed) and the door screen is gated behind it, but
-  only when Cognito is configured for the build — otherwise the app has no
-  sign-in route at all and runs exactly as it did before auth existed.
+  `USER_PASSWORD_AUTH`) and a `custom:venueId` attribute per user.
+  `POST /v1/shifts` and `POST /v1/events` require a valid Cognito JWT,
+  checked by API Gateway before the Lambda ever runs; `venueId` is derived
+  from the signed-in user's own token, never from the request body. The
+  client got a real sign-in screen (`lib/screens/auth/sign_in_screen.dart`,
+  backed by `lib/api/cognito_auth_client.dart` — a raw HTTP call to
+  Cognito's public endpoint, no AWS SDK needed) and the door screen is
+  gated behind it, but only when Cognito is configured for the build —
+  otherwise the app has no sign-in route at all and runs exactly as it did
+  before auth existed.
+- Manager dashboard — built, but deliberately *not* as a manager-only
+  screen. Extracted sex/age-band/home-city/home-state from the AAMVA
+  barcode payload, stored them per event, added `GET /v1/summary` (an
+  aggregation endpoint keyed on the caller's own `venueId`, same
+  safe-by-construction pattern as the write routes), and a
+  `lib/screens/dashboard/dashboard_screen.dart` reachable from a
+  bar-chart icon on the door screen. No role/group checks anywhere — the
+  `scanner`/`manager` Cognito groups from the auth work above were
+  deliberately left as unused scaffolding rather than wired up; any
+  signed-in user sees their own venue's data, nothing more. This reopens
+  the project's original zero-retention stance on purpose — see the
+  commit history around this work for the tradeoff.
+- Persisted sessions / refresh-token handling: `lib/api/auth_session.dart`
+  now persists the Cognito refresh token (`lib/api/token_store.dart`, via
+  `flutter_secure_storage`) and silently restores a session at launch by
+  minting a fresh ID token, rather than trusting a stored one. A splash
+  screen covers the brief restore window. Caught and fixed a real bug
+  during this work: the splash hung forever on a physical device even
+  though the restore logic completed correctly — go_router doesn't
+  reliably rebuild a route's `builder` output on a `refreshListenable`
+  tick that doesn't change the matched location, so the gate had to move
+  out of the router entirely (a `ListenableBuilder` in `AppShell` now
+  wraps the whole router instead).
+- Self-service account creation: `lib/screens/auth/create_account_screen.dart`
+  — email/password/venue-name sign-up, then the confirmation code Cognito
+  emails. The venue name is slugified into `custom:venueId`
+  (`lib/api/venue_slug.dart`) rather than asking for an ID directly, so two
+  signups with the identical venue name land in the same venue. Required a
+  small Terraform change (`auto_verified_attributes = ["email"]`) so
+  Cognito has something to check the emailed code against.
+  Cognito's forced-password-change challenge still isn't implemented
+  client-side, but no longer matters for this flow — it only affects
+  admin-created users now.
+- Account screen: `lib/screens/auth/account_screen.dart`, reachable from
+  an account-circle icon on the door screen — just a sign-out button for
+  now, but it's the first place in the UI you can actually sign out from.
+- Rebrand from TapID/"Verifier App" to Bounced: display name, camera
+  permission copy, in-app title, a violet Material 3 theme replacing the
+  generic default-Flutter-starter indigo, and a generated home-screen app
+  icon (`flutter_launcher_icons`, source at `assets/icon/app_icon.png`).
+  Scoped to display-level strings only — the `verifier_app` Dart package,
+  `CFBundleName`, and `TapidApiClient` are untouched by choice.
 
 ## Next
 
-Nothing specifically planned — the core demo loop (sign in → scan → decide
-→ report) is complete end to end, now with real per-user auth instead of a
-shared secret. See Stretch below for ideas if picked back up — several of
-these build directly on the `scanner`/`manager` groups and `custom:venueId`
-attribute already in place.
+Nothing specifically planned — the core demo loop (sign up or sign in →
+scan → decide → report, with persisted sessions and a per-venue dashboard)
+is complete end to end. See Stretch below for ideas if picked back up.
 
 ## Stretch (not currently planned)
 
-- The manager dashboard itself: a gated screen (behind the `manager`
-  group) showing patron demographics per venue per night. Would need
-  extracting a couple more AAMVA fields (sex, home zip/city/state — both
-  already present in the raw barcode payload, just not parsed today) and
-  a new aggregation endpoint. Deliberately not started — see the
-  conversation that led here for the retention/privacy tradeoff this
-  reopens before building it.
 - Shift-claim screen (PIN entry) wired to the existing `POST /v1/shifts`
 - Offline queue if the network drops mid-demo
-- Persisted sessions / refresh-token handling, so signing in survives an
-  app restart
-- Cognito's forced-password-change challenge, if self-service user
-  creation is ever wanted instead of admin-created users
+- "Resend confirmation code" on the create-account screen
+- Cognito's forced-password-change challenge, for the admin-created-user
+  path that still needs it
