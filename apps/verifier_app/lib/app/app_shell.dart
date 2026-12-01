@@ -84,7 +84,7 @@ class AppShell extends StatelessWidget {
 
   Widget _buildRouterApp() {
     return MaterialApp.router(
-      title: 'TapID',
+      title: 'Bounced',
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: ThemeMode.system,
