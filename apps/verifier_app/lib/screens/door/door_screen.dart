@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../api/auth_session.dart';
 import '../../api/tapid_api_client.dart';
 import '../../common/app_logger.dart';
 import '../../rails/verification_outcome.dart';
@@ -94,6 +95,8 @@ class _DoorScreenState extends State<DoorScreen> {
     // The dashboard only exists when a backend is configured — same
     // condition that gates whether submitEvent has anywhere to report to.
     final hasBackend = context.watch<TapidApiClient?>() != null;
+    // The account screen only exists when auth exists at all.
+    final hasAccount = context.watch<AuthSession?>() != null;
 
     return Scaffold(
       appBar: AppBar(
@@ -104,6 +107,12 @@ class _DoorScreenState extends State<DoorScreen> {
               icon: const Icon(Icons.bar_chart),
               tooltip: 'Venue summary',
               onPressed: () => context.push('/dashboard'),
+            ),
+          if (hasAccount)
+            IconButton(
+              icon: const Icon(Icons.account_circle),
+              tooltip: 'Account',
+              onPressed: () => context.push('/account'),
             ),
         ],
       ),

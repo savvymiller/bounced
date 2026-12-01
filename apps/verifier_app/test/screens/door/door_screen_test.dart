@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
+import 'package:verifier_app/api/auth_session.dart';
 import 'package:verifier_app/api/tapid_api_client.dart';
 import 'package:verifier_app/rails/mock_rail.dart';
 import 'package:verifier_app/rails/mock_scenario.dart';
@@ -10,13 +11,18 @@ import 'package:verifier_app/rails/verification_outcome.dart';
 import 'package:verifier_app/rails/verification_rail.dart';
 import 'package:verifier_app/screens/door/door_screen.dart';
 
-Widget _wrap(VerificationRail rail, {TapidApiClient? apiClient}) {
+Widget _wrap(
+  VerificationRail rail, {
+  TapidApiClient? apiClient,
+  AuthSession? authSession,
+}) {
   return MultiProvider(
     providers: [
       Provider<VerificationRail>.value(value: rail),
-      // No backend configured by default — DoorScreen must treat this as
-      // a no-op, not a missing-provider crash.
+      // No backend/auth configured by default — DoorScreen must treat
+      // this as a no-op, not a missing-provider crash.
       Provider<TapidApiClient?>.value(value: apiClient),
+      ChangeNotifierProvider<AuthSession?>.value(value: authSession),
     ],
     child: const MaterialApp(home: DoorScreen()),
   );
@@ -139,6 +145,18 @@ void main() {
 
     await tester.pumpWidget(_wrap(MockRail(), apiClient: apiClient));
     expect(find.byIcon(Icons.bar_chart), findsOneWidget);
+  });
+
+  testWidgets('the account icon only appears when auth exists at all', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_wrap(MockRail()));
+    expect(find.byIcon(Icons.account_circle), findsNothing);
+  });
+
+  testWidgets('the account icon appears when auth exists', (tester) async {
+    await tester.pumpWidget(_wrap(MockRail(), authSession: AuthSession()));
+    expect(find.byIcon(Icons.account_circle), findsOneWidget);
   });
 
   testWidgets('a thrown error surfaces a retry screen instead of crashing', (

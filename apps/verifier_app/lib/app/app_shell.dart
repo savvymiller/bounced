@@ -52,8 +52,14 @@ class AppShell extends StatelessWidget {
       providers: [
         Provider<VerificationRail>.value(value: rail),
         Provider<TapidApiClient?>.value(value: apiClient),
-        if (authSession != null)
-          ChangeNotifierProvider<AuthSession>.value(value: authSession!),
+        // Nullable (unlike most ChangeNotifierProvider usage) so screens
+        // that only exist when auth does (sign-in, account, ...) and
+        // DoorScreen (which needs to check "does auth exist at all," to
+        // decide whether to show the account icon) share one provider
+        // entry instead of needing a second non-nullable one layered on
+        // top — a plain `Provider<AuthSession?>` would trip provider's
+        // own "you passed a Listenable to a non-reactive Provider" check.
+        ChangeNotifierProvider<AuthSession?>.value(value: authSession),
         Provider<CognitoAuthClient?>.value(value: authClient),
       ],
       child: authSession == null

@@ -91,7 +91,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
         password: _passwordController.text,
       );
       if (!mounted) return;
-      await context.read<AuthSession>().signIn(
+      await context.read<AuthSession?>()!.signIn(
         idToken: tokens.idToken,
         refreshToken: tokens.refreshToken,
       );

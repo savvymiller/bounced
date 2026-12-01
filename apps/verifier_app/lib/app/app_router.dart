@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../api/auth_session.dart';
+import '../screens/auth/account_screen.dart';
 import '../screens/auth/create_account_screen.dart';
 import '../screens/auth/sign_in_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
@@ -74,6 +75,12 @@ GoRouter buildAppRouter({
           path: '/dashboard',
           name: 'dashboard',
           builder: (context, state) => const DashboardScreen(),
+        ),
+      if (authSession != null)
+        GoRoute(
+          path: '/account',
+          name: 'account',
+          builder: (context, state) => const AccountScreen(),
         ),
     ],
   );
