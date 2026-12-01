@@ -42,7 +42,7 @@ void main() {
     await tester.pumpWidget(AppShell(rail: rail));
     await tester.pumpAndSettle();
 
-    expect(find.text('Scan ID'), findsOneWidget);
+    expect(find.byType(DoorScreen), findsOneWidget);
 
     final context = tester.element(find.byType(DoorScreen));
     expect(Provider.of<VerificationRail>(context, listen: false), same(rail));
@@ -133,7 +133,7 @@ void main() {
 
       expect(authSession.isRestoring, isTrue);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(find.text('Scan ID'), findsNothing);
+      expect(find.byType(DoorScreen), findsNothing);
       expect(find.byType(TextField), findsNothing);
 
       pending.complete(null);

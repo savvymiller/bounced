@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 
 import '../api/auth_session.dart';
@@ -34,6 +35,7 @@ class AppShell extends StatelessWidget {
     this.apiClient,
     this.authSession,
     this.authClient,
+    this.scannerController,
     GlobalKey<NavigatorState>? navigatorKey,
   }) : _router = buildAppRouter(
          navigatorKey: navigatorKey,
@@ -44,6 +46,7 @@ class AppShell extends StatelessWidget {
   final TapidApiClient? apiClient;
   final AuthSession? authSession;
   final CognitoAuthClient? authClient;
+  final MobileScannerController? scannerController;
   final GoRouter _router;
 
   @override
@@ -61,6 +64,12 @@ class AppShell extends StatelessWidget {
         // own "you passed a Listenable to a non-reactive Provider" check.
         ChangeNotifierProvider<AuthSession?>.value(value: authSession),
         Provider<CognitoAuthClient?>.value(value: authClient),
+        // MobileScannerController extends ValueNotifier, which is itself
+        // a ChangeNotifier — same reasoning as AuthSession above, a plain
+        // Provider trips provider's own Listenable check.
+        ChangeNotifierProvider<MobileScannerController?>.value(
+          value: scannerController,
+        ),
       ],
       child: authSession == null
           ? _buildRouterApp()

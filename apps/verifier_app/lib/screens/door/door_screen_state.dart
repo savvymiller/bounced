@@ -5,12 +5,12 @@ sealed class DoorScreenState {
   const DoorScreenState();
 }
 
-final class Idle extends DoorScreenState {
-  const Idle();
-}
-
-final class Verifying extends DoorScreenState {
-  const Verifying();
+/// The camera is live and waiting for the next barcode — there's no
+/// user-triggered start anymore, so the old `Idle`/`Verifying` split
+/// (button-not-yet-tapped vs. a scan in flight) is meaningless; scanning
+/// is always either happening or about to.
+final class Scanning extends DoorScreenState {
+  const Scanning();
 }
 
 final class OutcomeReady extends DoorScreenState {
