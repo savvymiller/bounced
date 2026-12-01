@@ -64,7 +64,12 @@ class AppShell extends StatelessWidget {
         // own "you passed a Listenable to a non-reactive Provider" check.
         ChangeNotifierProvider<AuthSession?>.value(value: authSession),
         Provider<CognitoAuthClient?>.value(value: authClient),
-        Provider<MobileScannerController?>.value(value: scannerController),
+        // MobileScannerController extends ValueNotifier, which is itself
+        // a ChangeNotifier — same reasoning as AuthSession above, a plain
+        // Provider trips provider's own Listenable check.
+        ChangeNotifierProvider<MobileScannerController?>.value(
+          value: scannerController,
+        ),
       ],
       child: authSession == null
           ? _buildRouterApp()
