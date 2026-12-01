@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../api/auth_session.dart';
+import '../screens/auth/account_screen.dart';
+import '../screens/auth/create_account_screen.dart';
 import '../screens/auth/sign_in_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
 import '../screens/door/door_screen.dart';
@@ -40,9 +42,11 @@ GoRouter buildAppRouter({
     redirect: authSession == null
         ? null
         : (context, state) {
-            final goingToSignIn = state.matchedLocation == '/sign-in';
-            if (!authSession.isSignedIn && !goingToSignIn) return '/sign-in';
-            if (authSession.isSignedIn && goingToSignIn) return '/';
+            final isAuthRoute =
+                state.matchedLocation == '/sign-in' ||
+                state.matchedLocation == '/create-account';
+            if (!authSession.isSignedIn && !isAuthRoute) return '/sign-in';
+            if (authSession.isSignedIn && isAuthRoute) return '/';
             return null;
           },
     routes: [
@@ -57,6 +61,12 @@ GoRouter buildAppRouter({
           name: 'sign-in',
           builder: (context, state) => const SignInScreen(),
         ),
+      if (authSession != null)
+        GoRoute(
+          path: '/create-account',
+          name: 'create-account',
+          builder: (context, state) => const CreateAccountScreen(),
+        ),
       // Only exists when sign-in does — no account to show data for
       // otherwise. Not a manager-only route: any signed-in user reaches
       // this for their own venue.
@@ -65,6 +75,12 @@ GoRouter buildAppRouter({
           path: '/dashboard',
           name: 'dashboard',
           builder: (context, state) => const DashboardScreen(),
+        ),
+      if (authSession != null)
+        GoRoute(
+          path: '/account',
+          name: 'account',
+          builder: (context, state) => const AccountScreen(),
         ),
     ],
   );

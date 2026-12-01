@@ -31,6 +31,23 @@ class _FakeCognitoAuthClient implements CognitoAuthClient {
   }
 
   @override
+  Future<void> signUp({
+    required String email,
+    required String password,
+    required String venueId,
+  }) async {
+    throw UnimplementedError('not exercised by SignInScreen');
+  }
+
+  @override
+  Future<void> confirmSignUp({
+    required String email,
+    required String confirmationCode,
+  }) async {
+    throw UnimplementedError('not exercised by SignInScreen');
+  }
+
+  @override
   String get appClientId => 'unused-in-this-fake';
 }
 

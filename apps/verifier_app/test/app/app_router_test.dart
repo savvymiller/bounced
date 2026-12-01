@@ -61,4 +61,15 @@ void main() {
 
     expect(find.byType(TextField), findsWidgets);
   });
+
+  testWidgets('an unauthenticated user can reach /create-account without being '
+      'redirected to sign-in', (tester) async {
+    final authSession = AuthSession();
+    final router = buildAppRouter(authSession: authSession);
+    router.go('/create-account');
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TextField), findsNWidgets(3));
+  });
 }

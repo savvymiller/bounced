@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../api/auth_session.dart';
@@ -46,7 +47,7 @@ class _SignInScreenState extends State<SignInScreen> {
         password: _passwordController.text,
       );
       if (!mounted) return;
-      await context.read<AuthSession>().signIn(
+      await context.read<AuthSession?>()!.signIn(
         idToken: tokens.idToken,
         refreshToken: tokens.refreshToken,
       );
@@ -100,6 +101,11 @@ class _SignInScreenState extends State<SignInScreen> {
                         onPressed: _submit,
                         child: const Text('Sign in'),
                       ),
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: () => context.push('/create-account'),
+                  child: const Text("Don't have an account? Create one"),
+                ),
               ],
             ),
           ),

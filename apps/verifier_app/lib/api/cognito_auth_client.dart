@@ -21,18 +21,18 @@ class CognitoTokens {
   final String refreshToken;
 }
 
-/// Signs in against a Cognito User Pool's public `InitiateAuth` endpoint —
-/// a plain, unsigned HTTPS POST, callable with nothing more than the
-/// `http` package already in this project. No AWS SDK or Amplify needed;
-/// Cognito User Pools are designed to be called directly like this from a
-/// mobile/browser client.
+/// Talks to a Cognito User Pool's public actions (`InitiateAuth`, `SignUp`,
+/// `ConfirmSignUp`) via plain, unsigned HTTPS POSTs, callable with nothing
+/// more than the `http` package already in this project. No AWS SDK or
+/// Amplify needed; Cognito User Pools are designed to be called directly
+/// like this from a mobile/browser client.
 ///
-/// Deliberately narrow: only the `USER_PASSWORD_AUTH` happy path.
-/// `NEW_PASSWORD_REQUIRED` (Cognito's forced first-login password-change
-/// challenge) is surfaced as a plain error rather than handled — demo
-/// users get a permanent password set via the AWS CLI at creation time
-/// instead (see README). The real forgot/first-login-password flow is a
-/// dashboard-era concern, not this one.
+/// [signIn] is deliberately narrow: only the `USER_PASSWORD_AUTH` happy
+/// path. `NEW_PASSWORD_REQUIRED` (Cognito's forced first-login
+/// password-change challenge) is surfaced as a plain error rather than
+/// handled — demo users get a permanent password set via the AWS CLI at
+/// creation time instead (see README). The real forgot-password flow is
+/// a dashboard-era concern, not this one.
 class CognitoAuthClient {
   CognitoAuthClient({
     required String region,
@@ -94,14 +94,54 @@ class CognitoAuthClient {
     return idToken;
   }
 
-  Future<Map<String, dynamic>> _initiateAuth(Map<String, dynamic> body) async {
+  /// Creates an unconfirmed account via Cognito's public `SignUp` action —
+  /// same "no SDK needed" shape as [signIn]. The account can't sign in
+  /// until [confirmSignUp] is called with the code Cognito emails to
+  /// [email] (requires `auto_verified_attributes = ["email"]` on the user
+  /// pool — see `infra/terraform/modules/auth`).
+  Future<void> signUp({
+    required String email,
+    required String password,
+    required String venueId,
+  }) async {
+    await _post('SignUp', {
+      'ClientId': appClientId,
+      'Username': email,
+      'Password': password,
+      'UserAttributes': [
+        {'Name': 'email', 'Value': email},
+        {'Name': 'custom:venueId', 'Value': venueId},
+      ],
+    });
+  }
+
+  /// Confirms a [signUp] with the code Cognito emailed to [email].
+  Future<void> confirmSignUp({
+    required String email,
+    required String confirmationCode,
+  }) async {
+    await _post('ConfirmSignUp', {
+      'ClientId': appClientId,
+      'Username': email,
+      'ConfirmationCode': confirmationCode,
+    });
+  }
+
+  Future<Map<String, dynamic>> _initiateAuth(Map<String, dynamic> body) {
+    return _post('InitiateAuth', body);
+  }
+
+  Future<Map<String, dynamic>> _post(
+    String action,
+    Map<String, dynamic> body,
+  ) async {
     final http.Response response;
     try {
       response = await _client.post(
         _endpoint,
         headers: {
           'content-type': 'application/x-amz-json-1.1',
-          'x-amz-target': 'AWSCognitoIdentityProviderService.InitiateAuth',
+          'x-amz-target': 'AWSCognitoIdentityProviderService.$action',
         },
         body: jsonEncode(body),
       );
@@ -109,7 +149,9 @@ class CognitoAuthClient {
       throw CognitoAuthException('Could not reach the sign-in service: $error');
     }
 
-    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    final decoded = response.body.isEmpty
+        ? <String, dynamic>{}
+        : jsonDecode(response.body) as Map<String, dynamic>;
 
     if (response.statusCode != 200) {
       final message = decoded['message'] as String? ?? 'Sign-in failed.';

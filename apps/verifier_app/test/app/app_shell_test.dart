@@ -11,6 +11,7 @@ import 'package:verifier_app/api/token_store.dart';
 import 'package:verifier_app/app/app_shell.dart';
 import 'package:verifier_app/rails/mock_rail.dart';
 import 'package:verifier_app/rails/verification_rail.dart';
+import 'package:verifier_app/screens/auth/account_screen.dart';
 import 'package:verifier_app/screens/dashboard/dashboard_screen.dart';
 import 'package:verifier_app/screens/door/door_screen.dart';
 
@@ -83,6 +84,33 @@ void main() {
       expect(find.byType(DashboardScreen), findsOneWidget);
       expect(find.text('2 scans'), findsOneWidget);
       expect(find.text('approved: 2'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'tapping the account icon navigates to the account screen, and signing '
+    'out from there sends the user back to sign-in',
+    (tester) async {
+      final authSession = AuthSession()
+        ..signIn(idToken: 'id-token', refreshToken: 'rt-1');
+
+      await tester.pumpWidget(
+        AppShell(rail: MockRail(), authSession: authSession),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.account_circle), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.account_circle));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AccountScreen), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Sign out'));
+      await tester.pumpAndSettle();
+
+      expect(authSession.isSignedIn, isFalse);
+      expect(find.byType(TextField), findsWidgets);
     },
   );
 
